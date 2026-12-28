@@ -140,6 +140,82 @@ test('sends a whole word once when the IME composes across syllables', () => {
   expect(sendTerminalInputMock).toHaveBeenCalledWith('한글')
 })
 
+describe('macOS Safari Hangul input without composition events', () => {
+  beforeEach(() => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 ' +
+        '(KHTML, like Gecko) Version/26.2 Safari/605.1.15'
+    )
+    vi.spyOn(navigator, 'vendor', 'get').mockReturnValue('Apple Computer, Inc.')
+    render(<App />)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  test('sends only complete syllables when a final consonant moves', async () => {
+    const input = screen.getByLabelText('터미널 입력')
+    // Safari 26.2 trace from github.com/xtermjs/xterm.js/issues/6284.
+    // The IME keydown follows the input.
+    inputValue(input, 'ㅎ', false)
+    fireEvent.keyDown(input, { key: 'ㅎ', keyCode: 229 })
+    inputValue(input, '하', false, 'insertReplacementText')
+    inputValue(input, '핫', false, 'insertReplacementText')
+    await flushTimers()
+    expect(input).toHaveValue('핫')
+    expect(sendTerminalInputMock).not.toHaveBeenCalled()
+    expect(setTerminalCompositionMock).toHaveBeenLastCalledWith('핫')
+
+    inputValue(input, '하', false, 'insertReplacementText')
+    inputValue(input, '하세', false)
+    inputValue(input, '하셍', false, 'insertReplacementText')
+    inputValue(input, '하세', false, 'insertReplacementText')
+    inputValue(input, '하세요', false)
+    inputValue(input, '하세요', false, 'insertReplacementText')
+    expect(setTerminalCompositionMock).toHaveBeenLastCalledWith('요')
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 })
+    expect(sendTerminalInputMock.mock.calls).toEqual([
+      ['하'],
+      ['세'],
+      ['요'],
+      ['\r']
+    ])
+    expect(input).toHaveValue('')
+    expect(setTerminalCompositionMock).toHaveBeenLastCalledWith('')
+  })
+
+  test('lets Backspace edit just the pending syllable', () => {
+    const input = screen.getByLabelText('터미널 입력')
+    inputValue(input, '한', false)
+    inputValue(input, '한ㄱ', false)
+    inputValue(input, '한가', false, 'insertReplacementText')
+    inputValue(input, '한ㄱ', false, 'insertReplacementText')
+    expect(fireEvent.keyDown(input, { key: 'Backspace' })).toBe(true)
+    inputValue(input, '한', false, 'deleteContentBackward')
+    expect(setTerminalCompositionMock).toHaveBeenLastCalledWith('')
+    expect(sendTerminalInputMock.mock.calls).toEqual([['한']])
+  })
+
+  test('commits before navigation, paste and focus loss', () => {
+    const input = screen.getByLabelText('터미널 입력')
+    inputValue(input, '가', false)
+    expect(sendTerminalInputMock).not.toHaveBeenCalled()
+    fireEvent.keyDown(input, { key: 'ArrowLeft' })
+    inputValue(input, '가나', false)
+    fireEvent.paste(input, { clipboardData: { getData: () => '!' } })
+    inputValue(input, '가나다', false)
+    fireEvent.blur(input)
+    expect(sendTerminalInputMock.mock.calls).toEqual([
+      ['가'],
+      ['\x1b[D'],
+      ['나'],
+      ['!'],
+      ['다']
+    ])
+  })
+})
+
 test('retracts and resends when the IME rewrites a syllable without composition events', async () => {
   // Some Android keyboards commit every jamo as plain text and then replace
   // the previous commit instead of using composition events.

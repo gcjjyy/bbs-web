@@ -14,6 +14,7 @@ interface TerminalCanvasProps {
   onTerminalClick: () => void
   onMouseMove: (clientX: number, clientY: number) => void
   onSmartMouseClick: () => void
+  onCommandBlur: () => void
   onCommandInput: (
     field: HTMLTextAreaElement,
     isComposing: boolean,
@@ -37,6 +38,7 @@ const TerminalCanvas = forwardRef<HTMLCanvasElement, TerminalCanvasProps>(
       onTerminalClick,
       onMouseMove,
       onSmartMouseClick,
+      onCommandBlur,
       onCommandInput,
       onCompositionStart,
       onCompositionEnd,
@@ -74,6 +76,7 @@ const TerminalCanvas = forwardRef<HTMLCanvasElement, TerminalCanvasProps>(
           className="terminal-ime-input"
           aria-label="터미널 입력"
           rows={1}
+          onBlur={onCommandBlur}
           onInput={(event: FormEvent<HTMLTextAreaElement>) => {
             const nativeEvent = event.nativeEvent as InputEvent
             onCommandInput(

@@ -244,17 +244,23 @@ function App() {
 
     if (sequence === null) return
 
+    // Let the IME handle Backspace while the syllable is still local.
+    const tracker = textInputRef.current
+    if (event.key === 'Backspace' && tracker.hasPendingHangul()) return
+
     const inputSequence =
       event.key === 'Backspace' ? getBackspaceInputSequence() : sequence
 
     event.preventDefault()
+    tracker.flushPendingHangul()
     if (event.key === 'Enter') {
-      textInputRef.current.reset(event.currentTarget)
+      tracker.reset(event.currentTarget)
     }
     sendTerminalInput(inputSequence)
   }
 
   const onPaste = (text: string): void => {
+    textInputRef.current.flushPendingHangul()
     sendTerminalInput(normalizePastedText(text))
   }
 
@@ -328,6 +334,7 @@ function App() {
         onMouseMove={mouseMove}
         onSmartMouseClick={smartMouseClicked}
         onCommandInput={onCommandInput}
+        onCommandBlur={() => textInputRef.current.flushPendingHangul()}
         onCompositionStart={onCompositionStart}
         onCompositionEnd={onCompositionEnd}
         onKeyDown={onKeyDown}
