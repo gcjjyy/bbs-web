@@ -1,5 +1,6 @@
 import debugFactory from 'debug'
 import io from 'socket.io-client'
+import { SCREEN_HEIGHT } from '../constants/terminalConfig'
 import { resetTerminalState, terminalState } from './state'
 import { redrawTerminal, write } from './emulation'
 import type { RefObject } from 'react'
@@ -61,6 +62,7 @@ export const setupNetwork = (
     // Prefer WebSocket for better performance, fallback to polling if blocked by proxy
     transports: ['websocket', 'polling'],
     tryAllTransports: true,
+    auth: { rows: SCREEN_HEIGHT },
     // Tell the server which BBS to dial; omitted on the initial connection
     // so the server falls back to its own configured default
     ...(bbsTarget && {
@@ -155,11 +157,13 @@ export const enterCommand = (command: string): void => {
   sendTerminalInput(command + '\r\n')
 }
 
-export const sendTerminalInput = (data: string): void => {
+export const sendTerminalInput = (data: string): boolean => {
   // Socket.IO otherwise buffers offline keystrokes for the next login.
   if (data && ready && terminalState.io?.connected && !isTransferring?.()) {
     terminalState.io.emit('data', data)
+    return true
   }
+  return false
 }
 
 export const disconnectSocket = (): void => {

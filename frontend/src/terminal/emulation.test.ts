@@ -6,7 +6,7 @@ import { getVisibleText, getVisibleRow, getScrollbackLength } from './screen'
 const terminalRef = {
   current: {
     width: 640,
-    height: 528,
+    height: 464,
     clientWidth: 320,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 640 })
   } as HTMLCanvasElement
@@ -169,19 +169,19 @@ test('respects the VT100 automatic wrap mode', () => {
 test('scrolling copies the canvas with drawImage instead of pixel readback', () => {
   const ctx = terminalState.ctx2d as CanvasRenderingContext2D
 
-  // 33 lines tall; one extra line feed forces a scroll
-  write('\n'.repeat(33), terminalRef, smartMouseBoxRef, commandRef)
+  // 29 lines tall; one extra line feed forces a scroll
+  write('\n'.repeat(29), terminalRef, smartMouseBoxRef, commandRef)
 
   expect(ctx.drawImage).toHaveBeenCalledWith(
     terminalRef.current,
     0,
     16,
     640,
-    512,
+    448,
     0,
     0,
     640,
-    512
+    448
   )
   expect(ctx.getImageData).not.toHaveBeenCalled()
   expect(ctx.putImageData).not.toHaveBeenCalled()
@@ -219,10 +219,20 @@ describe('escape sequence parsing', () => {
 
     write('\x1b[0m', terminalRef, smartMouseBoxRef, commandRef)
     expect(terminalState.attr).toEqual({
+      bold: false,
       textColor: 15,
       backgroundColor: 1,
       reversed: false
     })
+  })
+
+  test('matches the VGA colors and intensity of the DOSBox test screen', () => {
+    output('\x1b[1;36mA\x1b[0;37;44mB\x1b[33mC\x1b[1mD\x1b[22mE')
+    expect(
+      getVisibleRow(0)
+        .cells.slice(0, 5)
+        .map((c) => c.foreground)
+    ).toEqual([11, 7, 6, 14, 6])
   })
 
   test('SGR bright colors map to the upper palette', () => {
@@ -264,7 +274,7 @@ describe('escape sequence parsing', () => {
 
     // Moving down past the bottom clamps
     write('\x1b[99B', terminalRef, smartMouseBoxRef, commandRef)
-    expect(terminalState.cursor.y).toBe(32)
+    expect(terminalState.cursor.y).toBe(28)
 
     // Left past the edge clamps to zero
     write('\x1b[99D', terminalRef, smartMouseBoxRef, commandRef)
@@ -327,12 +337,13 @@ describe('escape sequence parsing', () => {
 
     write('\x1b[0;0r', terminalRef, smartMouseBoxRef, commandRef)
     expect(terminalState.windowTop).toBe(0)
-    expect(terminalState.windowBottom).toBe(32)
+    expect(terminalState.windowBottom).toBe(28)
   })
 
   test('unknown SGR codes reset attributes (historical behavior)', () => {
     write('\x1b[=10F\x1b[63m', terminalRef, smartMouseBoxRef, commandRef)
     expect(terminalState.attr).toEqual({
+      bold: false,
       textColor: 15,
       backgroundColor: 1,
       reversed: false
@@ -379,13 +390,13 @@ test('absolute and relative coordinates stay inside the screen', () => {
   output('\x1b[999C')
   expect(terminalState.cursor).toEqual({ x: 79, y: 0 })
   output('\x1b[999;999f')
-  expect(terminalState.cursor).toEqual({ x: 79, y: 32 })
+  expect(terminalState.cursor).toEqual({ x: 79, y: 28 })
   output('\x1b[10;3r\x1b[99;999r')
   expect(terminalState.windowTop).toBe(0)
-  expect(terminalState.windowBottom).toBe(32)
+  expect(terminalState.windowBottom).toBe(28)
   output('\x1b[3;9r\x1b[r')
   expect(terminalState.windowTop).toBe(0)
-  expect(terminalState.windowBottom).toBe(32)
+  expect(terminalState.windowBottom).toBe(28)
 })
 
 test('erasing or overwriting either half of a wide glyph clears it fully', () => {
@@ -427,20 +438,20 @@ test('private blocks remain copyable and render after a redraw', () => {
 test('scroll copies physical rows into logical coordinates on a scaled display', () => {
   const canvas = document.createElement('canvas')
   canvas.width = 960
-  canvas.height = 792
+  canvas.height = 696
   const ctx = { ...createContext(), canvas }
   terminalState.ctx2d = ctx
   redrawTerminal(terminalRef, smartMouseBoxRef, commandRef)
-  output('\n'.repeat(33))
+  output('\n'.repeat(29))
   expect(ctx.drawImage).toHaveBeenCalledWith(
     canvas,
     0,
     24,
     960,
-    768,
+    672,
     0,
     0,
     640,
-    512
+    448
   )
 })

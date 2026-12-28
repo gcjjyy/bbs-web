@@ -4,11 +4,15 @@
   <defs>
     <pattern id="case" width="2" height="2" patternUnits="userSpaceOnUse">
       <path fill="#fff" d="M0 0h2v2H0z"/>
-      <path fill="#aaa" d="M0 1h1v1H0z"/>
+      <path fill="#aaa" d="M0 1h1v1H0zM1 0h1v1H1z"/>
+    </pattern>
+    <pattern id="desk" width="2" height="2" patternUnits="userSpaceOnUse">
+      <path fill="#fff" d="M0 0h2v2H0z"/>
+      <path fill="#aaa" d="M0 0h1v1H0zM1 1h1v1H1z"/>
     </pattern>
     <pattern id="shade" width="2" height="2" patternUnits="userSpaceOnUse">
       <path fill="#aaa" d="M0 0h2v2H0z"/>
-      <path fill="#555" d="M0 0h1v1H0zM1 1h1v1H1z"/>
+      <path fill="#555" d="M0 1h1v1H0zM1 0h1v1H1z"/>
     </pattern>
     <pattern id="carpet" width="2" height="2" patternUnits="userSpaceOnUse">
       <path fill="#00a" d="M0 0h2v2H0z"/>
@@ -16,9 +20,13 @@
     </pattern>
     <pattern id="keys" width="7" height="4" patternUnits="userSpaceOnUse">
       <path d="M0 0h7v4H0z"/>
-      <path fill="#555" d="M0 0h6v3H0z"/>
-      <path fill="#aaa" d="M0 0h6v2H0z"/>
-      <path fill="#fff" d="M0 0h5v1H0z"/>
+      <path fill="#aaa" d="M0 0h6v1H0z"/>
+      <path fill="#fff" d="M0 3h6v1H0z"/>
+    </pattern>
+    <pattern id="portableKeys" width="7" height="3" x="5" y="1" patternUnits="userSpaceOnUse">
+      <path d="M0 0h7v3H0z"/>
+      <path fill="#fff" d="M0 0h6v1H0z"/>
+      <path fill="#aaa" d="M0 1h6v1H0z"/>
     </pattern>
     <pattern id="smallKeys" width="6" height="3" patternUnits="userSpaceOnUse">
       <path d="M0 0h6v3H0z"/>
@@ -51,25 +59,6 @@
       <path fill="#fff" d="M1 0h13v4H1z"/>
       <path fill="#aaa" d="M2 2h12v2H2z"/>
     </g>
-    <g id="iyagi" fill="#ff5">
-      <!-- 이야기 -->
-      <path fill-rule="evenodd" d="M2 0h6v1h2v6H8v1H2V7H0V1h2zm1 1v1H2v4h1v1h4V6h1V2H7V1z"/>
-      <path d="M12 0h2v8h-2z"/>
-      <path fill-rule="evenodd" d="M18 0h6v1h2v6h-2v1h-6V7h-2V1h2zm1 1v1h-1v4h1v1h4V6h1V2h-1V1z"/>
-      <path d="M27 0h2v1h2v1h-2v2h2v1h-2v3h-2zM32 0h10v4h-1v1h-2v1h-2v1h-2v1h-3V7h2V6h2V5h2V4h1V3h1V1h-8zM44 0h2v8h-2z"/>
-    </g>
-    <g id="connected" fill="#f55">
-      <path id="c" d="M1 0h5v1h1v1H5V1H2v4h3V4h2v1H6v1H1V5H0V1h1z"/>
-      <path id="o" fill-rule="evenodd" d="M9 0h5v1h1v4h-1v1H9V5H8V1h1zm1 1v4h3V1z"/>
-      <path id="n" d="M16 0h2v1h1V0h3v1h1v5h-2V1h-2v1h-1v4h-2z"/>
-      <use xlink:href="#n" x="8"/>
-      <path id="e" fill-rule="evenodd" d="M33 0h5v1h1v3h-5v1h4v1h-5V5h-1V1h1zm1 1v2h3V1z"/>
-      <use xlink:href="#c" x="40"/>
-      <path d="M50-2h2v2h3v1h-3v4h2V4h1v1h-1v1h-3V5h-1V1h-2V0h2z"/>
-      <use xlink:href="#e" x="24"/>
-      <path fill-rule="evenodd" d="M69-3h2v9h-6V5h-1V1h1V0h4zm0 4h-3v4h3z"/>
-      <path d="M74-3h3v4h-1v2h-1V1h-1zm0 7h3v2h-3z"/>
-    </g>
     <g id="leaf">
       <path d="M1 2L-4 0 -9-1 -14-4 -23-5 -32-5 -37-7 -41-7 -44-9 -34-9 -30-11 -20-10 -11-7 -5-4 0-2z" stroke="#000" fill="#0a0"/>
       <path fill="#5f5" d="M0 0L-12-6 -22-8 -32-8 -39-8 -29-10 -21-9 -12-7 -4-3z"/>
@@ -94,13 +83,13 @@
   <path fill="#55f" d="M0 0h640v348H0z"/>
   <path fill="#00a" d="M0 218h430v1H0zM0 229h640v119H0z"/>
   <path d="M0 228h430v1H0z"/>
-  <path fill="url(#carpet)" d="M430 240l96 87h114V213z"/>
+  <path fill="url(#carpet)" d="M430 240l112 88h98V213z"/>
 
   <!-- Cupboard, shelf and binders -->
   <path d="M429 45L494 0h146v317H544L429 230z"/>
   <path fill="#aaa" d="M430 46L495 0h145v312H541L430 229z"/>
-  <path d="M450 32l1-1v214l-1-1zM472 17l1-1v245l-1-1zM505 0h1v286l-1-1zM537 0h1v310l-1-1z"/>
-  <path fill="#fff" d="M431 46l1-1v185l-1-1zM451 32l1-1v213l-1-1zM473 17l1-1v245l-1-1zM506 0h1v286l-1-1zM538 0h1v310l-1-1z"/>
+  <path d="M429 46l3-2v187l-3-2zM449 32l3-2v216l-3-2zM471 16l3-1v248l-3-2zM504 0h3v287l-3-2zM537 0h3v312l-3-2z"/>
+  <path fill="#fff" d="M430 46l1-1v185l-1-1zM450 32l1-1v213l-1-1zM472 17l1-1v245l-1-1zM505 0h1v286l-1-1zM538 0h1v310l-1-1z"/>
   <use xlink:href="#handle" x="442" y="124"/>
   <use xlink:href="#handle" x="495" y="48"/>
   <use xlink:href="#handle" x="495" y="206"/>
@@ -120,7 +109,8 @@
   <!-- Desk -->
   <path d="M0 254h392l79 78v6l-3 4h-2v6H0z"/>
   <path fill="#fff" d="M0 255h392l76 75H0z"/>
-  <path fill="url(#case)" d="M0 331h468v10H0zM455 342h10v6h-10z"/>
+  <path fill="#aaa" d="M0 331h468v1H0z"/>
+  <path fill="url(#desk)" d="M0 332h468v9H0zM455 342h10v6h-10z"/>
   <path fill="#555" d="M0 342h444v6H0zM447 342h4v6h-4z"/>
   <path fill="#aaa" d="M95 255h65l11 11H99zM188 263h72l11 14h-71zM14 298h204l4 8H19zM273 284h112l22 21v4H288z"/>
 
@@ -157,25 +147,20 @@
 
   <!-- CRT swivel base, bevel and display -->
   <path fill="#aaa" stroke="#000" d="M72 260l10-11h57l11 11v3H72z"/>
-  <path fill="url(#shade)" d="M73 261h77v2H73z"/>
-  <path fill="#fff" d="M73 260l9-10h2l-9 10zM75 259h73v1H75zM83 251h56v1H83z"/>
+  <path d="M72 262h78v1H72z"/>
+  <path fill="#fff" d="M73 260l9-10h2l-9 10zM78 256h67v1H78z"/>
   <path fill="#aaa" stroke="#555" d="M94 243h34v9l-6 1h-22l-6-1z"/>
   <path fill="url(#case)" d="M95 245h14v7H95z"/>
   <path fill="#aaa" stroke="#555" d="M64 238h99l-3 7H66z"/>
-  <path fill="#fff" d="M66 240h94v2H66z"/>
-  <path fill="url(#case)" stroke="#000" d="M53 175l3-3h112l4 3v61l-4 4H56l-3-3z"/>
+  <path fill="#aaa" d="M66 240h94v2H66z"/>
+  <path fill="url(#case)" stroke="#000" d="M52 175l3-3h112l4 3v61l-4 3H55l-3-3z"/>
   <path fill="#fff" d="M54 176h2v60h-2zM56 173h111v1H56z"/>
   <path fill="#555" d="M64 175h8v3h-8zM66 183h93v47H66zM147 236h9v3h-9z"/>
-  <path fill="#fff" d="M65 185h2v45h91v1H65zM148 237h7v1h-7zM65 176h1v1h-1zM68 176h1v1h-1z"/>
-  <path d="M68 184h90v44H68zM157 185h1v43h-1z"/>
-  <path fill="#555" d="M155 186h2v40h-2zM69 185h2v1h-2z"/>
+  <path fill="#fff" d="M65 185h3v45h-3zM148 237h7v1h-7zM65 176h1v1h-1zM68 176h1v1h-1z"/>
+  <path d="M69 185h87v43H69zM69 183h88v1H69z"/>
+  <path fill="#555" d="M156 186h2v40h-2zM71 186h1v1h-1z"/>
   <path fill="#55f" d="M103 234h2v2h-2zM107 234h2v2h-2zM113 234h1v2h-1zM119 234h5v1h-5zM151 237h2v1h-2z"/>
   <path fill="#a00" d="M105 235h1v1h-1zM110 234h1v2h-1zM115 234h1v2h-1zM120 235h4v1h-4z"/>
-  <g aria-label="이야기 5,3 connected!">
-    <use xlink:href="#iyagi" x="72" y="193"/>
-    <path fill="#ff5" d="M128 195h7v1h-5v3h4v1h1v3h-1v1h-5v-1h-1v-1h2v1h3v-3h-5zM139 203h2v3h-3v-1h1zM145 195h5v1h1v3h-2v1h2v3h-1v1h-5v-1h-1v-1h2v1h3v-3h-3v-1h3v-3h-3v1h-2v-1h1z"/>
-    <use xlink:href="#connected" x="72" y="214"/>
-  </g>
 
   <!-- Keyboard cable and three-button mouse -->
   <path fill="none" stroke="#aaa" d="M195 270l8 4 19 4 7 4 1 4-9 6 2 3 22 5 6 4v4l-10 3-18-1-5 2"/>
@@ -188,9 +173,9 @@
   <path fill="url(#case)" d="M7 297l21-28 4-3h165l4 4 13 28H7z"/>
   <path d="M26 275l3-2h137v5H25zM26 279h116l3 18H10zM143 279h22l5 18h-23zM166 279h33l10 18h-38zM166 274h31l2 4h-32z"/>
   <path fill="url(#smallKeys)" d="M28 276h12v-2H29zM44 274h30v2H44zM80 274h24v2H80zM111 274h30v2h-30zM147 274h18v2h-18zM168 274h24v2h-24z"/>
-  <path fill="url(#keys)" d="M26 280h114v3H24zM22 284h118v3H20zM19 288h122v3H17zM16 292h126v3H13zM145 280h18l1 3h-18zM147 284h17l1 3h-18zM155 288h6v3h-6zM149 292h18v3h-18zM168 280h29l1 3h-29zM170 284h29l2 3h-30zM172 288h29l2 3h-30zM174 292h29l2 3h-30z"/>
-  <path fill="#fff" d="M55 292h63v1H55zM13 296h17v1H13zM28 284h11v1H28zM125 288h14v1h-14zM174 292h12v1h-12z"/>
-  <path fill="#aaa" d="M55 293h63v2H55zM27 285h12v1H27zM125 289h14v1h-14zM174 293h12v1h-12z"/>
+  <path fill="url(#keys)" d="M25 280h115l3 16H11zM145 280h18l1 5h-18zM155 287h6v2h-6zM149 291h18v5h-18zM168 280h29l8 16h-31z"/>
+  <path fill="#fff" d="M56 292h62v1H56zM26 280h114v1H26zM25 278h172v1H25zM26 270h171v3H26z"/>
+  <path fill="#aaa" d="M55 294h63v1H55zM26 284h12v1H26zM125 288h14v1h-14zM174 292h12v1h-12z"/>
   <path fill="#555" d="M8 299h205l-2 2H10z"/>
 
   <!-- Portable computer -->
@@ -201,34 +186,23 @@
   <path fill="#fff" d="M275 215h2v43h87v1h-89z"/>
   <path fill="#555" d="M286 217h69v39h-69zM278 248h5v5h-5z"/>
   <path d="M287 218h65v37h-65zM279 249h2v2h-2z"/>
-  <g aria-label="이야기 동시작업">
-    <use xlink:href="#iyagi" x="296" y="222"/>
-    <g fill="#f55" transform="translate(288 238)">
-      <path d="M2 0h11v1H4v3h9v1H2zM7 5h2v2h6v1H0V7h7z"/>
-      <path fill-rule="evenodd" d="M3 9h9v1h1v4h-1v1H3v-1H2v-4h1zm2 1v1H4v2h1v1h5v-1h1v-2h-1v-1z"/>
-      <path d="M20 0h2v2h1v2h1v1h2v2h-2V6h-2V5h-1V3h-1v2h-1v2h-2v1h-2V6h2V5h1V3h1V1h1zM28 0h2v8h-2z"/>
-      <path d="M32 0h9v1h-3v1h1v1h2v2h-2V4h-2V3h-1v1h-2v1h-2V4h1V3h2V2h1V1h-4zM43 0h2v1h2v1h-2v5h-2zM33 8h12v5h-2V9H33z"/>
-      <path fill-rule="evenodd" d="M50 0h6v1h2v4h-2v1h-6V5h-2V1h2zm1 1v1h-1v2h1v1h4V4h1V2h-1V1z"/>
-      <path d="M60 0h2v7h-2V4h-2V3h2zM50 8h2v1h8V8h2v5H50zm2 2v2h8v-2z" fill-rule="evenodd"/>
-    </g>
-  </g>
   <path d="M264 260l6 3h100v3H264zM263 262h2v9l105 1 29 27-3 8H282l-19-29z"/>
   <path fill="url(#case)" stroke="#000" d="M264 265h104v5l30 28 1 4-3 3H282l-18-26z"/>
   <use xlink:href="#hinge" x="268" y="265"/>
   <use xlink:href="#hinge" x="356" y="265"/>
-  <path fill="#fff" d="M284 266h71v2h-71zM281 298h114v2H281z"/>
-  <path fill="#aaa" d="M266 274l15 24v5l-16-25zM284 300h110v2H284z"/>
-  <path d="M274 274h94l22 23H285z"/>
+  <path fill="#fff" d="M284 266h71v2h-71zM281 297h114v2H281z"/>
+  <path fill="#aaa" d="M266 274l15 24v5l-16-25zM284 299h110v3H284z"/>
+  <path d="M274 274h94l22 21H285zM282 304h113v1H282z"/>
   <path fill="url(#smallKeys)" d="M276 276h93l2 2h-94zM278 279h94l2 2h-95z"/>
-  <path fill="url(#keys)" d="M281 282h93l3 3h-95zM283 286h95l3 3h-96zM285 290h97l3 3h-98zM288 294h96l2 2h-97z"/>
-  <path fill="#aaa" d="M310 292h50v2h-50z"/>
+  <path fill="url(#portableKeys)" d="M279 280h93l14 14h-99z"/>
+  <path fill="#aaa" d="M310 293h50v1h-50z"/>
   <path fill="#fff" d="M310 292h49v1h-49z"/>
 
   <!-- Potted palm -->
   <path fill="url(#carpet)" d="M572 319h68v24h-46l-22-7z"/>
   <path fill="#555" stroke="#000" d="M588 299l5-7 30-4 12 9v35l-5 6-14 4h-13l-11-4-4-6z"/>
-  <path fill="url(#shade)" d="M590 298h5v37h-5zM617 307h3v32h-3z"/>
-  <path fill="#fff" d="M590 303h1v29h-1z"/>
+  <path fill="url(#shade)" d="M617 307h3v32h-3z"/>
+  <path fill="#fff" d="M589 303h2v29h-2z"/>
   <path d="M589 302l5 6 12 4h16l10-6 3-7-3 8-9 6h-19l-11-4zM593 296l7-3h24l7 4-5 6-9 3h-13l-8-4z"/>
   <path stroke="#000" fill="#0a0" d="M615 299l-3-29-21-34 5 2 18 28 10-32 3-6-10 40 2 32z"/>
   <use xlink:href="#frond" transform="translate(620 229) rotate(29) scale(.89 .88)"/>
@@ -239,4 +213,12 @@
   <use xlink:href="#frond" transform="translate(617 272) rotate(-7) scale(1.08 .77)"/>
   <use xlink:href="#frond" transform="translate(619 272) rotate(26) scale(-.84 .85)"/>
   <use xlink:href="#frond" transform="translate(615 283) rotate(-51) scale(.72 .83)"/>
+  <use xlink:href="#frond" transform="translate(610 280) rotate(80) scale(-.6 .57)"/>
+  <g stroke="#000" fill="#5f5">
+    <path d="M609 269Q579 249 539 253L515 264L533 251Q577 243 609 269z"/>
+    <path d="M522 256l31-12-19 9-11 16 4-12-17 6z"/>
+    <path d="M536 252l20-17-11 15 13-7-10 9-6 20-1-16-8 11z"/>
+    <path d="M552 251l17-9-11 10 5 8-5-4-4 9-1-10-5 11z"/>
+    <path d="M612 267l-14-14 13 8-4-13 7 10 18-6-12 10z"/>
+  </g>
 </svg>

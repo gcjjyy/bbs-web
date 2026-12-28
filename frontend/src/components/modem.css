@@ -1,0 +1,88 @@
+/* At 640 × 480 the frame spans (128,56) to (512,260). */
+.modem-status .modal-dialog {
+  font-size: min(calc((100vw - 16px) / 24), max(14px, 16 * var(--ui-unit)));
+  margin: 0;
+  width: 24em;
+  max-width: none;
+  left: clamp(
+    8px,
+    var(--frame-left, 0px) + 320 * var(--ui-unit) - 12em,
+    100vw - 24em - 8px
+  );
+  top: clamp(
+    8px,
+    var(--frame-top, 0px) + 56 * var(--ui-unit),
+    100dvh - 12.75em - 8px
+  );
+}
+.modem-status .modal-content {
+  border: 0;
+  border-radius: 0;
+}
+.modem-panel {
+  position: relative;
+  width: 100%;
+  height: 12.75em;
+  padding: 0;
+  border: 0;
+  color: #000;
+  background: var(--silver);
+  box-shadow:
+    inset 0.125em 0.0625em var(--bright),
+    inset -0.125em -0.125em var(--shadow);
+  font: inherit;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  cursor:
+    url('/iyagi-pointer.svg') 0 0,
+    pointer;
+}
+.modem-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0.25em 0.375em 0.75em;
+  box-shadow:
+    inset 0.125em 0.0625em #000,
+    inset -0.125em -0.0625em var(--bright);
+}
+.modem-link,
+.modem-settings {
+  position: absolute;
+  display: grid;
+  grid-template-columns: 100%;
+}
+.modem-link {
+  left: 1em;
+  top: 0.75em;
+  width: 22.0625em;
+  height: 6.0625em;
+  grid-auto-rows: 1.25em;
+  padding: 0.625em 0.5em 0;
+  box-shadow:
+    inset 0.0625em 0.0625em #000,
+    inset -0.0625em -0.0625em var(--bright),
+    inset 0.125em 0.125em var(--bright),
+    inset -0.125em -0.125em #000;
+}
+.modem-link > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.modem-settings {
+  inset: 7.3125em 1.5em auto;
+}
+.modem-line {
+  display: grid;
+  grid-template-columns: 5em 7em 1fr;
+}
+.modem-link .modem-line {
+  padding-left: 2.5em;
+  grid-template-columns: 9.5em 1fr;
+}
+.modem-line span span {
+  color: #5ff;
+}
+.modem-time {
+  color: var(--yellow);
+}

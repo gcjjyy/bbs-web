@@ -26,7 +26,8 @@ interface Props {
   onFont: (font: string) => void
   onAutoHide: () => void
   onKeys: () => void
-  onHelp: (page?: 1 | 2) => void
+  onHelp: (page?: 1 | 2, topic?: number) => void
+  onTransferStatus: () => void
   onAbout: () => void
   onConnection: () => void
   onEncoding: () => void
@@ -34,7 +35,15 @@ interface Props {
   onSave: () => void
   onFind: () => void
   onClear: () => void
-  onScroll: (lines: number) => void
+  onHistory: () => void
+  onRefresh: () => void
+  onTool: (panel: 'macro' | 'yard' | 'alarm') => void
+  onLatinFont: () => void
+  underline: boolean
+  onCursor: () => void
+  shortcuts: boolean
+  onShortcuts: () => void
+  onColors: () => void
   focus: () => void
   blocked: boolean
 }
@@ -43,6 +52,7 @@ type Item = {
   name: string
   run: () => void
   key?: string
+  hint?: string
   checked?: boolean
   divide?: boolean
 }
@@ -50,8 +60,13 @@ type Group = { label: string; items: Item[]; aria?: string }
 
 export default function Navigation(props: Props) {
   const [column, setColumn] = useState(-1)
-  const [shortcuts, setShortcuts] = useState(true)
-  const [row, setRow] = useState(0)
+  const previous = useRef(2)
+  const positions = useRef([1, 1, 3, 0, 0, 0, 0])
+  const [row, selectRow] = useState(0)
+  const setRow = (index: number) => {
+    positions.current[previous.current] = index
+    selectRow(index)
+  }
   const bar = useRef<HTMLElement>(null)
   const copy = {
     name: props.selected ? '선택 갈무리' : '화면 갈무리',
@@ -63,14 +78,13 @@ export default function Navigation(props: Props) {
   const modem = {
     name: '모뎀 상태',
     key: 'F3',
-    run: props.onConnection,
-    divide: true
+    run: props.onConnection
   }
   const groups: Group[] = [
     {
       label: '도스박물관',
       items: [
-        { name: '이야기란..', run: props.onAbout },
+        { name: '이야기란', run: props.onAbout },
         { name: '사용설명서', key: 'F1', run: props.onHelp },
         {
           name: '전체 화면',
@@ -84,23 +98,30 @@ export default function Navigation(props: Props) {
     {
       label: '서류철',
       items: [
-        copy,
-        save,
-        { name: '송수신 도움말', run: () => props.onHelp(2), divide: true }
+        { name: '파일보냄', hint: 'PgUp', run: () => props.onHelp(2, 1) },
+        { name: '파일받음', hint: 'PgDn', run: () => props.onHelp(2) },
+        { name: '전송상태', run: props.onTransferStatus },
+        { ...copy, divide: true },
+        save
       ]
     },
     {
       label: '특수기능',
       items: [
-        { name: '챙긴글보기', key: 'F5', run: () => props.onScroll(32) },
+        { name: '챙긴글보기', key: 'F5', run: props.onHistory },
         { name: '챙긴글지움', key: 'Alt+E', run: props.onClear, divide: true },
-        { name: '현재 화면', run: () => props.onScroll(-Infinity) },
+        { name: '이야기마당', key: 'Alt+C', run: () => props.onTool('yard') },
         dial,
-        modem,
-        copy,
+        {
+          name: '글쇠 정의',
+          key: 'Alt+M',
+          divide: true,
+          run: () => props.onTool('macro')
+        },
+        { name: '약속 시간', key: 'Alt+Q', run: () => props.onTool('alarm') },
         { name: '글월 찾기', key: 'Alt+F', run: props.onFind },
         save,
-        { name: '다음 화면', run: () => props.onScroll(-32) }
+        { name: '정리하기', key: 'Ctrl+F8', run: props.onRefresh }
       ]
     },
     {
@@ -119,6 +140,16 @@ export default function Navigation(props: Props) {
       label: '전환',
       aria: '화면 설정',
       items: [
+        { name: '영문 글꼴', key: 'F7', run: props.onLatinFont },
+        {
+          name: '한글 글꼴',
+          key: 'F8',
+          run: () =>
+            props.onFont(
+              props.font === DEFAULT_FONT ? SECONDARY_FONT : DEFAULT_FONT
+            )
+        },
+        { name: '색깔 바꿈', key: 'Alt+Z', run: props.onColors, divide: true },
         ...DISPLAYS.map((name) => ({
           name,
           checked: name === props.display,
@@ -142,6 +173,7 @@ export default function Navigation(props: Props) {
     {
       label: '한글',
       items: [
+        { name: '한글 종류', key: 'F2', run: props.onEncoding },
         {
           name: '이야기 굵은체',
           checked: props.font === DEFAULT_FONT,
@@ -151,17 +183,22 @@ export default function Navigation(props: Props) {
           name: '둥근모꼴',
           checked: props.font === SECONDARY_FONT,
           run: () => props.onFont(SECONDARY_FONT)
-        },
-        { name: '한글 종류', key: 'F2', run: props.onEncoding, divide: true }
+        }
       ]
     },
     {
       label: '자동',
       items: [
         {
+          name: '커서 모양',
+          key: 'Ctrl+F1',
+          checked: props.underline,
+          run: props.onCursor
+        },
+        {
           name: '이야기 단축키',
-          checked: shortcuts,
-          run: () => setShortcuts(!shortcuts)
+          checked: props.shortcuts,
+          run: props.onShortcuts
         },
         {
           name: '차림표 자동 숨김',
@@ -173,8 +210,9 @@ export default function Navigation(props: Props) {
     }
   ]
   const open = (index: number) => {
+    previous.current = index
     setColumn(index)
-    setRow(0)
+    setRow(positions.current[index])
   }
   const close = () => {
     setColumn(-1)
@@ -202,19 +240,20 @@ export default function Navigation(props: Props) {
       (event.altKey ? 'Alt+' : '') +
       (event.shiftKey ? 'Shift+' : '') +
       key.toUpperCase()
-    if (!shortcuts && column < 0 && shortcut !== 'F10') return
+    if (!props.shortcuts && column < 0 && shortcut !== 'F10') return
     const action = groups
       .flatMap((group) => group.items)
       .find((item) => item.key === shortcut)
     const items = groups[column]?.items
-    if (!action && shortcut !== 'F10' && shortcut !== 'Alt+Z' && !items) return
+    if (!action && shortcut !== 'F10' && !items) return
     event.preventDefault()
     event.stopPropagation()
     if (event.repeat && !key.startsWith('Arrow')) return
     if (action) choose(action)
-    else if (shortcut === 'Alt+Z') open(4)
-    else if (shortcut === 'F10') column < 0 ? open(0) : close()
+    else if (shortcut === 'F10') column < 0 ? open(previous.current) : close()
     else if (key === 'Escape' || key === 'Tab') close()
+    else if (key === 'PageUp') choose(groups[1].items[0])
+    else if (key === 'PageDown') choose(groups[1].items[1])
     else if (key === 'ArrowLeft')
       open((column + groups.length - 1) % groups.length)
     else if (key === 'ArrowRight') open((column + 1) % groups.length)
@@ -259,7 +298,7 @@ export default function Navigation(props: Props) {
         <div
           key={group.label}
           className="menu-group"
-          onPointerEnter={(event) => {
+          onPointerMove={(event) => {
             if (
               event.pointerType === 'mouse' &&
               column >= 0 &&
@@ -278,6 +317,11 @@ export default function Navigation(props: Props) {
           >
             {index === 0 ? (
               <img src="/logo.png" alt="도스박물관" />
+            ) : group.label.length === 2 ? (
+              <>
+                <span>{group.label[0]}</span>
+                <span>{group.label[1]}</span>
+              </>
             ) : (
               group.label
             )}
@@ -304,9 +348,10 @@ export default function Navigation(props: Props) {
                     onClick={() => choose(item)}
                   >
                     <span>{item.name}</span>
-                    {item.key && (
+                    {(item.key || item.hint) && (
                       <kbd>
-                        {item.key.replace('Alt+', '@').replace('Ctrl+', '^')}
+                        {item.hint ??
+                          item.key?.replace('Alt+', '@').replace('Ctrl+', '^')}
                       </kbd>
                     )}
                   </button>
@@ -325,7 +370,7 @@ export default function Navigation(props: Props) {
           props.onHelp()
         }}
       >
-        이야기 5,3
+        (C) 큰 사 람
       </button>
     </nav>
   )

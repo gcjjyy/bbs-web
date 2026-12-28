@@ -60,6 +60,16 @@ describe('telnet option negotiation', () => {
     expect([...calls.sub[0]!.data]).toEqual([0, 80, 0, 33])
   })
 
+  test('reports 29 rows for Iyagi and ignores arbitrary row requests', () => {
+    const { calls, socket } = createNegotiationSocket()
+    handleTelnetDo(socket, 31, 29)
+    handleTelnetDo(socket, 31, 999)
+    expect(calls.sub.map(({ data }) => [...data])).toEqual([
+      [0, 80, 0, 29],
+      [0, 80, 0, 33]
+    ])
+  })
+
   test('refuses unsupported options', () => {
     const { calls, socket } = createNegotiationSocket()
 

@@ -50,7 +50,7 @@ const ioMock = io as unknown as Mock
 const terminalRef = {
   current: {
     width: 640,
-    height: 528,
+    height: 464,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 640 })
   } as HTMLCanvasElement
 }
@@ -113,6 +113,7 @@ test('connects without a bbs query when no host override is given', () => {
 
   const options = ioMock.mock.calls[0]![1] as { query?: unknown }
   expect(options.query).toBeUndefined()
+  expect(ioMock.mock.calls[0]![1].auth).toEqual({ rows: 29 })
 })
 
 test('sends the requested host/port as a handshake query', () => {

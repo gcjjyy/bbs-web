@@ -17,7 +17,7 @@ const ctx = {
 
 const canvas = {
   width: 640,
-  height: 528,
+  height: 464,
   getContext: vi.fn(() => ctx)
 } as unknown as HTMLCanvasElement
 
@@ -36,9 +36,19 @@ afterEach(() => {
 test('draws a visible cursor at the terminal position', () => {
   renderTerminalInputOverlay()
 
-  expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 640, 528)
+  expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 640, 464)
   expect(ctx.fillRect).toHaveBeenCalledWith(24, 32, 8, 16)
-  expect(ctx.fillStyle).toBe('#ffff00')
+  expect(ctx.fillStyle).toBe('#aa5500')
+})
+
+test('can underline the last two scanlines of the current cell', () => {
+  terminalState.underlineCursor = true
+  try {
+    renderTerminalInputOverlay()
+    expect(ctx.fillRect).toHaveBeenCalledWith(24, 46, 8, 2)
+  } finally {
+    terminalState.underlineCursor = false
+  }
 })
 
 test('draws the active Korean composition and advances its cursor', () => {
@@ -69,7 +79,7 @@ test('blinks the cursor every 675 milliseconds', () => {
 
     vi.advanceTimersByTime(675)
 
-    expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 640, 528)
+    expect(ctx.clearRect).toHaveBeenCalledWith(0, 0, 640, 464)
     expect(ctx.fillRect).not.toHaveBeenCalled()
 
     vi.advanceTimersByTime(675)

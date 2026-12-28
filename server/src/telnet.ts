@@ -10,6 +10,7 @@ import {
   TERMINAL_NAME,
   TERMINAL_COLUMNS,
   TERMINAL_ROWS,
+  IYAGI_ROWS,
   WINDOW_SIZE
 } from './constants'
 import type { ExtendedSocket, WriteAck } from './types'
@@ -23,7 +24,8 @@ type TelnetNegotiationSocket = Pick<
 
 export function handleTelnetDo(
   tSocket: TelnetNegotiationSocket,
-  option: number
+  option: number,
+  requestedRows?: unknown
 ): void {
   if (!WILL_OPTIONS.includes(option)) {
     tSocket.writeWont(option)
@@ -35,7 +37,10 @@ export function handleTelnetDo(
   if (option === WINDOW_SIZE) {
     const windowSize = Buffer.alloc(4)
     windowSize.writeUInt16BE(TERMINAL_COLUMNS, 0)
-    windowSize.writeUInt16BE(TERMINAL_ROWS, 2)
+    windowSize.writeUInt16BE(
+      requestedRows === IYAGI_ROWS ? IYAGI_ROWS : TERMINAL_ROWS,
+      2
+    )
     tSocket.writeSub(WINDOW_SIZE, windowSize)
   }
 }
@@ -103,7 +108,9 @@ export function createTelnetConnection(
     netSocket.destroy()
   })
 
-  input.on('do', (option: number) => handleTelnetDo(output, option))
+  input.on('do', (option: number) =>
+    handleTelnetDo(output, option, ioSocket.handshake.auth?.rows)
+  )
   input.on('sub', (option: number, data: Buffer) => {
     handleTelnetSub(output, option, data)
   })

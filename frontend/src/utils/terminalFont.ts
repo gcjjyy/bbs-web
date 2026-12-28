@@ -13,8 +13,12 @@ export const isBoxDrawingChar = (ch: string): boolean => {
 
 export const getTerminalFontForChar = (
   ch: string,
-  selected: string = DEFAULT_FONT
-): string => (isBoxDrawingChar(ch) ? BOX_DRAWING_FONT : selected)
+  selected: string = DEFAULT_FONT,
+  latin: string = selected
+): string => {
+  if (ch.charCodeAt(0) < 128) return latin
+  return isBoxDrawingChar(ch) ? BOX_DRAWING_FONT : selected
+}
 
 export const getTerminalCanvasFont = (fontFamily: string): string =>
   `normal 16px '${fontFamily}'`

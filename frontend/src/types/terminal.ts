@@ -10,6 +10,7 @@ export interface Cursor {
 export interface TextAttribute {
   textColor: number
   backgroundColor: number
+  bold?: boolean
   reversed: boolean
 }
 
@@ -17,6 +18,7 @@ export interface TextAttribute {
 export interface CursorStore extends Cursor {
   textColor?: number
   backgroundColor?: number
+  bold?: boolean
   reversed?: boolean
 }
 
@@ -39,6 +41,8 @@ export interface TerminalState {
   rateY: number
   selectedDisplay: string
   selectedFont: string
+  latinFont: string
+  underlineCursor: boolean
   escape: string | null
   cursor: Cursor
   cursorStore: CursorStore

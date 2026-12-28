@@ -140,3 +140,26 @@ test('polling reports upstream disconnection exactly once', async () => {
     await close()
   }
 })
+
+test('reports the Iyagi window size over an actual Telnet connection', async () => {
+  const { bbs, client, close } = await setupBridge()
+  try {
+    const connection = once(bbs, 'connection')
+    client.auth = { rows: 29 }
+    client.connect()
+    const [upstream] = (await connection) as [Socket]
+    const answer = new Promise<Buffer>((resolve) => {
+      let bytes = Buffer.alloc(0)
+      upstream.on('data', (data: Buffer) => {
+        bytes = Buffer.concat([bytes, data])
+        if (bytes.length >= 12) resolve(bytes)
+      })
+    })
+    upstream.write(Buffer.from([0xff, 0xfd, 31]))
+    expect([...(await answer)]).toEqual([
+      0xff, 0xfb, 31, 0xff, 0xfa, 31, 0, 80, 0, 29, 0xff, 0xf0
+    ])
+  } finally {
+    await close()
+  }
+})

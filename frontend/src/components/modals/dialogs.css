@@ -15,9 +15,6 @@
 .dos-dialog.dos-transfer {
   --cols: 432;
 }
-.dos-dialog.dos-phonebook {
-  --cols: 500;
-}
 .dos-dialog .modal-dialog {
   margin: 8px auto;
   max-width: min(calc(100% - 16px), calc(var(--cols) * var(--u)));
@@ -34,8 +31,7 @@
   background: var(--silver);
   color: #000;
 }
-.dos-dialog .dos-title,
-.dos-dialog .phone-labels {
+.dos-dialog .dos-title {
   background: var(--cyan);
   color: var(--bright);
   text-align: center;
@@ -52,8 +48,7 @@
   transition: none;
   box-shadow: none;
 }
-.dos-dialog button,
-.dos-dialog .phone-labels span {
+.dos-dialog button {
   background: var(--silver);
   color: #000;
   border: var(--edge) solid;
@@ -108,8 +103,7 @@
   color: #000;
   background: var(--yellow);
 }
-.dos-dialog .dos-actions,
-.dos-dialog .phone-panel {
+.dos-dialog .dos-actions {
   background: var(--cyan);
   border: var(--edge) solid;
   border-color: var(--inset);
@@ -131,14 +125,6 @@
   overflow-wrap: anywhere;
   padding: 1em 0.75em;
   line-height: 1.375;
-}
-.dos-dialog .dos-find {
-  display: block;
-  padding: 0.75em;
-  color: #000;
-}
-.dos-dialog .dos-find input {
-  margin-top: 0.375em;
 }
 .dos-dialog .dos-transfer-body {
   padding: 0.75em;
@@ -187,148 +173,13 @@
   word-break: keep-all;
 }
 
-/* Header, entries and fields share a grid, including the port column. */
-.dos-phonebook form {
-  --phone-grid: minmax(0, 10fr) minmax(0, 11fr) 4em;
-  --gutter: 0.5em;
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100dvh - 16px - 8 * var(--edge));
-  overflow: auto;
-}
-.dos-dialog .phone-columns,
-.dos-dialog .phone-fields {
-  display: grid;
-  grid-template-columns: var(--phone-grid);
-  column-gap: var(--gutter);
-  align-items: center;
-}
-.dos-dialog .phone-labels {
-  justify-items: center;
-  padding: 0.1875em var(--gutter) 0.25em;
-}
-.dos-dialog .phone-labels span {
-  padding: 0.0625em 0.5em;
-  box-shadow: var(--edge) var(--edge) #000;
-}
-.dos-dialog .phone-list {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--shadow) var(--silver);
-  height: 11em;
-  min-height: 2.75em;
-  padding: 0.375em calc(var(--gutter) + var(--edge));
-}
-.dos-dialog .phone-list button {
-  width: 100%;
-  border: 0;
-  padding: 0.125em 0 0.125em 0.125em;
-  text-align: left;
-  white-space: normal;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-.dos-dialog .phone-list b {
-  font-weight: normal;
-  display: inline-block;
-  min-width: 1.25em;
-  text-align: right;
-  text-indent: 0;
-  margin-right: 0.25em;
-}
-.dos-dialog .phone-list span:first-child {
-  padding-left: 2em;
-  text-indent: -2em;
-  white-space: pre-wrap;
-}
-.dos-dialog .phone-list span:last-child {
-  text-align: center;
-}
-.dos-dialog .phone-list button:hover {
-  background: var(--navy);
-}
-.dos-dialog .phone-list button[aria-pressed='true'] {
-  background: #000;
-  color: var(--bright);
-}
-.dos-dialog .phone-list button:focus-visible {
-  color: var(--yellow);
-}
-.dos-dialog .phone-panel {
-  padding-inline: var(--gutter);
-}
-.dos-dialog .phone-fields {
-  margin-bottom: 0.5em;
-  align-items: end;
-}
-.dos-dialog .phone-fields input[inputmode='numeric'] {
-  text-align: center;
-}
-.dos-dialog .phone-commands {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1.375fr 0.75fr;
-  gap: var(--gutter);
-}
-.dos-dialog .phone-step {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-}
-.dos-dialog .phone-commands button {
-  padding: 0.125em 0.25em;
-}
-.dos-dialog .phone-dial {
-  background: var(--navy);
-  color: var(--yellow);
-}
-.dos-dialog .phone-hint,
-.dos-dialog .phone-error,
 .dos-dialog .dos-find-error {
   text-align: center;
   line-height: 1.25;
   word-break: keep-all;
   padding: 0.125em 0.25em;
-}
-.dos-dialog .phone-error,
-.dos-dialog .dos-find-error {
   background: #a80000;
   color: var(--bright);
-}
-@media (max-width: 500px) {
-  .dos-phonebook form {
-    --phone-grid: minmax(5.75em, 2fr) minmax(0, 3fr) 3.5em;
-    --gutter: 0.375em;
-  }
-  .dos-dialog .phone-labels span {
-    padding-inline: 0.25em;
-    word-spacing: -0.25em;
-  }
-  .dos-dialog .phone-commands {
-    grid-template-columns: 1fr 1.25fr 0.75fr;
-  }
-  .dos-dialog .phone-step {
-    grid-column: 1/-1;
-    grid-template-columns: repeat(6, 1fr);
-  }
-  .dos-dialog .phone-hint span {
-    display: none;
-  }
-  .dos-dialog .phone-fields {
-    grid-template-columns: 1fr 3.5em;
-    row-gap: 0.375em;
-  }
-  .dos-dialog .phone-fields label:first-child {
-    grid-column: 1/-1;
-  }
-}
-@media (max-width: 389px) {
-  .dos-dialog .phone-list b {
-    display: none;
-  }
-  .dos-dialog .phone-list span:first-child {
-    padding-left: 0.5em;
-    text-indent: -0.5em;
-  }
 }
 @media (pointer: coarse) {
   .dos-dialog button,
@@ -343,20 +194,329 @@
   .dos-dialog select {
     min-height: 1.875em;
   }
-  .dos-dialog .phone-fields {
-    margin-bottom: 0.375em;
-  }
-  .dos-dialog .phone-list {
-    padding-block: 0.125em;
+}
+
+/* Coordinates use the original 640 × 480 display, with one em per 16 dots. */
+@media (min-width: 640px) and (min-height: 480px) {
+  .dos-prompt,
+  .dos-phonebook {
+    --u: var(--ui-unit);
   }
 }
-@media (max-width: 500px) and (max-height: 420px) {
-  .dos-dialog .phone-fields label:first-child {
-    display: grid;
-    align-items: center;
-    grid-template-columns: 2.5em 1fr;
+.dos-phonebook {
+  --dialog-left: 4.5em;
+  --dialog-top: 0.5em;
+  --dialog-width: 31.5em;
+}
+.dos-find {
+  --dialog-left: 0.5em;
+  --dialog-top: 9.75em;
+  --dialog-width: 39em;
+}
+.dos-save {
+  --dialog-left: 5.5em;
+  --dialog-top: 10em;
+  --dialog-width: 30em;
+}
+:is(.dos-prompt, .dos-phonebook) .modal-dialog {
+  align-items: flex-start;
+  width: var(--dialog-width);
+  max-width: none;
+  min-height: 0;
+  margin: calc(var(--frame-top, 0px) + var(--dialog-top)) 0 0
+    calc(var(--frame-left, 0px) + var(--dialog-left));
+}
+:is(.dos-prompt, .dos-phonebook) .modal-content {
+  box-shadow: none;
+  border-width: 0.0625em 0.125em 0.125em;
+  padding: 0.1875em 0.25em 0.625em;
+}
+:is(.dos-prompt, .dos-phonebook) form {
+  border: solid;
+  border-width: 0.0625em 0.125em;
+  border-color: var(--inset);
+}
+.dos-prompt .prompt-caption {
+  text-align: center;
+  word-break: keep-all;
+}
+.dos-find .prompt-caption {
+  padding-bottom: 0.0625em;
+  border-bottom: var(--edge) solid #000;
+}
+.dos-find .prompt-caption span {
+  display: block;
+  margin: 0 0.8125em 0 0.875em;
+  background: var(--navy);
+  color: var(--yellow);
+  padding: 0.0625em;
+  background-clip: content-box;
+}
+.dos-prompt .prompt-line {
+  padding-block: 0.1875em;
+}
+.dos-find .prompt-line {
+  border-top: var(--edge) solid var(--bright);
+  padding-inline: 0.5em;
+}
+.dos-prompt .prompt-line input {
+  height: 1em;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  color: #000;
+  background: transparent;
+  caret-color: #000;
+}
+.dos-find .prompt-line input:focus:placeholder-shown {
+  background: linear-gradient(to right, #000 0.5em, transparent 0.5em);
+}
+.dos-save .prompt-line input {
+  field-sizing: content;
+  width: auto;
+  max-width: 100%;
+  padding-right: 0.5em;
+}
+.dos-save .prompt-line input:focus,
+.dos-prompt input::selection {
+  background: #000;
+  color: var(--silver);
+  caret-color: var(--bright);
+}
+.dos-save .prompt-caption {
+  color: var(--bright);
+  background: var(--cyan);
+  padding: 0.125em 0 0.1875em 1.0625em;
+}
+.dos-find .prompt-caption span,
+.dos-save .prompt-caption,
+.dos-phonebook .phone-labels,
+.dos-phonebook .phone-panel {
+  border: solid;
+  border-width: 0.0625em 0.125em 0.125em 0.0625em;
+  border-color: var(--bright) var(--shadow) var(--shadow) var(--bright);
+}
+.dos-phonebook .phone-labels,
+.dos-phonebook .phone-panel {
+  background: var(--cyan);
+}
+.dos-phonebook .phone-labels {
+  display: grid;
+  grid-template-columns: 7.375em 3.625em 8.375em 1.125em 6.875em;
+  height: 1.625em;
+  padding: 0.0625em 0 0 2.25em;
+}
+.dos-phonebook .phone-labels button {
+  border-color: var(--inset);
+  box-shadow:
+    inset var(--edge) var(--edge) var(--bright),
+    inset calc(-1 * var(--edge)) calc(-1 * var(--edge)) #000;
+  min-height: 0;
+  padding: 0 0 0.0625em;
+  height: 1.3125em;
+}
+.dos-phonebook .phone-labels button:nth-child(2) {
+  grid-column: 3;
+}
+.dos-phonebook .phone-labels button:last-child {
+  grid-column: 5;
+}
+.dos-phonebook .phone-body {
+  position: relative;
+  height: 11.4375em;
+  padding: 0.5625em;
+  overflow: auto;
+}
+.dos-phonebook .phone-list {
+  height: 10em;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+.dos-phonebook .phone-list button {
+  display: grid;
+  width: 100%;
+  height: 1em;
+  min-height: 0;
+  padding: 0 0.4375em;
+  border: none;
+  text-align: left;
+  grid-template-columns: 1.5em 11em 9.5em 1fr;
+}
+.dos-phonebook .phone-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dos-phonebook .phone-list button:hover {
+  background: var(--navy);
+}
+.dos-phonebook .phone-list button[aria-pressed='true'] {
+  background: #000;
+  color: var(--silver);
+}
+.dos-phonebook .phone-fields {
+  display: grid;
+  gap: 0.5em;
+  padding: 0.25em 1em;
+}
+.dos-phonebook .phone-fields label,
+.dos-phonebook .phone-find {
+  display: grid;
+  grid-template-columns: 8em minmax(0, 1fr);
+  align-items: center;
+  color: #000;
+}
+.dos-phonebook .phone-find {
+  padding: 2em 1em;
+}
+.dos-phonebook .phone-error {
+  color: var(--bright);
+  background: #a80000;
+  text-align: center;
+  padding: 0.125em;
+  word-break: keep-all;
+}
+.dos-phonebook .phone-help {
+  outline: none;
+  word-break: keep-all;
+}
+.dos-phonebook .phone-panel {
+  display: grid;
+  grid-template-columns: 12em 16em;
+  gap: 1em;
+  height: 5.0625em;
+  padding: 0.3125em 0 0 0.4375em;
+}
+.phone-step,
+.phone-commands {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: 1.25em 1.25em 0.5em 1.25em;
+}
+.dos-phonebook .phone-panel button {
+  min-height: 0;
+  /* Offset the asymmetric bevel so centered bitmap text starts on a dot. */
+  padding: 0 0 0 0.0625em;
+  border-color: var(--bright) var(--shadow) var(--shadow) var(--bright);
+  border-width: 0.0625em 0.125em 0.125em 0.0625em;
+}
+.phone-step .phone-switch {
+  grid-area: 1/4;
+}
+.phone-commands button:nth-child(9) {
+  grid-area: 4/1;
+}
+.phone-commands button:nth-child(n + 10) {
+  grid-row: 4;
+}
+.phone-step .phone-star {
+  grid-area: 4/1/5/5;
+  color: var(--bright);
+}
+.dos-phonebook .phone-panel kbd {
+  color: #5f5;
+}
+.dos-phonebook .phone-panel button:active {
+  border-color: var(--inset);
+}
+
+/* Native prompts use Enter and Esc. Reveal matching keys on Tab and touch. */
+@media (min-width: 640px) and (min-height: 480px) and (pointer: fine) {
+  .dos-prompt .dos-actions:not(:focus-within) {
+    position: absolute;
+    clip-path: inset(100%);
   }
-  .dos-dialog .phone-fields label:first-child input {
-    margin-top: 0;
+}
+@media (max-width: 639px), (max-height: 479px), (pointer: coarse) {
+  .dos-prompt .prompt-line {
+    padding: 0.5em;
+  }
+  .dos-prompt .prompt-line input {
+    width: 100%;
+    height: 2em;
+    padding-inline: 0.25em;
+    border: var(--edge) solid;
+    border-color: var(--inset);
+  }
+  .dos-find .prompt-line input:focus:placeholder-shown {
+    background: transparent;
+  }
+  .dos-find .prompt-caption span {
+    margin: 0;
+    line-height: 1.25;
+  }
+}
+/* Keep the directory usable when a single DOS row is too small to touch. */
+@media (max-width: 639px), (max-height: 479px) {
+  :is(.dos-prompt, .dos-phonebook) .modal-dialog {
+    max-width: calc(100% - 16px);
+    margin: 8px auto;
+  }
+  .dos-phonebook form {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(var(--visible-height, 100dvh) - 32px);
+    overflow: auto;
+  }
+  .dos-phonebook .phone-labels {
+    display: flex;
+    justify-content: space-around;
+    height: auto;
+    padding: 0.25em 0;
+    word-spacing: -0.25em;
+  }
+  .dos-phonebook .phone-body {
+    height: auto;
+    min-height: 3.5em;
+    padding: 0.25em;
+  }
+  .dos-phonebook .phone-list {
+    height: 14em;
+    overflow: visible;
+  }
+  .dos-phonebook .phone-list button {
+    height: auto;
+    min-height: 2em;
+    align-items: center;
+    padding-inline: 0.125em;
+    grid-template-columns: 1.25em minmax(0, 2fr) minmax(0, 3fr) 2.75em;
+  }
+  .dos-phonebook .phone-list span {
+    overflow: visible;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    padding-right: 0.25em;
+  }
+  .dos-phonebook .phone-fields,
+  .dos-phonebook .phone-find {
+    padding: 0.25em;
+  }
+  .dos-phonebook .phone-fields label,
+  .dos-phonebook .phone-find {
+    grid-template-columns: 4.5em minmax(0, 1fr);
+  }
+  .dos-phonebook .phone-panel {
+    height: auto;
+    gap: 0.375em;
+    padding: 0.25em;
+  }
+  .phone-step,
+  .phone-commands {
+    grid-template-rows: 1.875em 1.875em 0.25em 1.875em;
+  }
+}
+@media (max-width: 500px) {
+  .dos-phonebook .phone-panel {
+    grid-template-columns: 1fr;
+  }
+  .dos-phonebook .phone-labels button {
+    font-size: min(1em, 5vw);
+    word-spacing: -0.3125em;
+    padding-inline: 0.0625em;
+  }
+  .dos-phonebook .phone-help {
+    line-height: 1.25;
   }
 }

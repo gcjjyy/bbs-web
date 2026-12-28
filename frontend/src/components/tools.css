@@ -1,0 +1,257 @@
+/* Native panel coordinates are relative to the 640 × 480 DOS frame. */
+.dos-dialog:has(.tool-macro) {
+  --cols: 609;
+  --tool-x: 8;
+  --tool-y: 8;
+}
+.dos-dialog:has(.tool-alarm) {
+  --cols: 465;
+  --tool-x: 88;
+  --tool-y: 80;
+}
+.dos-dialog:has(.iyagi-yard) {
+  --cols: 640;
+  --tool-x: 0;
+  --tool-y: 400;
+}
+.dos-dialog:has(.iyagi-tool, .iyagi-yard) .modal-dialog {
+  min-height: 0;
+  max-width: min(100%, calc(var(--cols) * var(--u)));
+  margin: 0;
+  left: clamp(
+    0px,
+    var(--frame-left, 0px) + var(--tool-x) * var(--u),
+    100% - var(--cols) * var(--u)
+  );
+  top: calc(var(--frame-top, 0px) + var(--tool-y) * var(--u));
+}
+.dos-dialog:has(.iyagi-tool, .iyagi-yard) .modal-content {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+.dos-dialog:has(.iyagi-tool, .iyagi-yard) .dos-title {
+  display: none;
+}
+.iyagi-tool {
+  --paper: #aaa;
+  --focus: #000;
+  background: var(--paper);
+  border: var(--edge) solid;
+  border-right-width: calc(2 * var(--edge));
+  border-bottom-width: calc(2 * var(--edge));
+  border-color: #fff #555 #555 #fff;
+  padding-bottom: 0.4375em;
+  max-height: calc(var(--visible-height, 100dvh) - 1em);
+  overflow: auto;
+}
+.tool-alarm {
+  --paper: #0aa;
+  --focus: #a00;
+}
+.tool-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: center;
+  background: var(--paper);
+  border-bottom: 0.125em solid #555;
+  line-height: 1.125;
+  padding-inline: 1.5em;
+}
+.tool-macro .tool-title {
+  color: #5f5;
+  margin-bottom: 0.1875em;
+}
+.tool-alarm .tool-title {
+  margin-bottom: 0.8125em;
+  line-height: 1;
+}
+.dos-dialog .tool-title button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0;
+  min-height: 0;
+  width: 1.5em;
+  border: none;
+  background: transparent;
+  color: inherit;
+}
+.dos-dialog .tool-row {
+  display: flex;
+  align-items: center;
+  padding-inline: 0.4375em;
+  margin: 0;
+  color: #000;
+}
+.tool-alarm .tool-row {
+  padding-inline: 0.9375em;
+}
+.tool-alarm .tool-row label {
+  display: flex;
+  align-items: center;
+  color: inherit;
+}
+.tool-alarm .tool-row label + label {
+  margin-left: 0.5em;
+}
+.dos-dialog .tool-row:focus-within {
+  background: var(--focus);
+  color: #aaa;
+}
+.tool-row > span {
+  width: 3.5em;
+}
+.dos-dialog .tool-row input {
+  color: inherit;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  caret-color: currentColor;
+  outline: none;
+  border: 0;
+  height: 1em;
+  min-height: 0;
+  flex: 1;
+}
+.dos-dialog .tool-row input[type='number'] {
+  flex: 0 0 1em;
+  width: 1em;
+  appearance: textfield;
+}
+.tool-alarm .tool-row label + label input[type='number'] {
+  margin-right: 0.5em;
+}
+.tool-row input::-webkit-inner-spin-button,
+.tool-row input::-webkit-outer-spin-button {
+  appearance: none;
+}
+.iyagi-yard {
+  position: relative;
+  background: #000;
+  color: #fff;
+}
+.yard-bar,
+.yard-symbols,
+.iyagi-yard label,
+.iyagi-notice {
+  display: flex;
+  align-items: center;
+  background: #55f;
+  color: #5ff;
+}
+.dos-dialog .iyagi-yard button {
+  padding: 0;
+  border: none;
+  min-height: 0;
+  line-height: 1;
+  color: inherit;
+  background: transparent;
+  flex: 1;
+}
+.dos-dialog .yard-bar button:first-child {
+  margin-right: 2em;
+}
+.dos-dialog .yard-bar button:nth-last-child(-n + 3) {
+  background: #aaa;
+  color: #000;
+  flex: 0 0 1.5em;
+  box-shadow:
+    inset var(--edge) var(--edge) #fff,
+    inset calc(-1 * var(--edge)) calc(-1 * var(--edge)) #555;
+}
+.dos-dialog :is(.iyagi-yard, .tool-title) button:is(:hover, :focus-visible) {
+  background: #000;
+  color: #ff5;
+}
+.iyagi-yard textarea {
+  display: block;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 0;
+  margin: 0;
+  outline: none;
+  resize: none;
+  font: inherit;
+  line-height: 1;
+}
+.yard-symbols,
+.iyagi-yard label {
+  position: absolute;
+  bottom: 100%;
+  width: 100%;
+  background: #aaa;
+  color: #000;
+}
+.dos-dialog .iyagi-yard label input {
+  flex: 1;
+  margin: 0;
+}
+.iyagi-notice {
+  position: fixed;
+  z-index: 1030;
+  top: 1em;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95vw;
+  padding: 0.5em;
+  gap: 1em;
+  background: #a00;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+.iyagi-notice button {
+  font: inherit;
+  white-space: nowrap;
+}
+@media (pointer: coarse), (max-width: 639px), (max-height: 460px) {
+  .dos-dialog:has(.iyagi-tool, .iyagi-yard) .modal-dialog {
+    margin: 0 auto;
+    top: 0;
+    left: 0;
+    min-height: var(--visible-height, 100dvh);
+  }
+  .dos-dialog:has(.iyagi-yard) .modal-dialog {
+    align-items: flex-end;
+  }
+  .dos-dialog .tool-row input,
+  .dos-dialog .tool-title button,
+  .dos-dialog .iyagi-yard button {
+    min-height: 2em;
+  }
+  .tool-title {
+    line-height: 2;
+    padding: 0.5em 2em;
+  }
+  .tool-title span {
+    display: block;
+    line-height: 1.25;
+  }
+  .yard-bar,
+  .yard-symbols {
+    flex-wrap: wrap;
+  }
+  .dos-dialog .yard-bar button:first-child {
+    margin-right: 0;
+  }
+  .dos-dialog .yard-bar button {
+    padding: 0.25em;
+  }
+  .dos-dialog .yard-symbols button {
+    min-width: 2em;
+  }
+  .iyagi-yard textarea {
+    line-height: 1.25;
+    padding: 0.25em;
+  }
+}
+.yard-error {
+  position: absolute;
+  inset: 0 auto auto 0;
+  background: #a00;
+  color: #fff;
+}

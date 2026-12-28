@@ -18,10 +18,7 @@ let compositionText = ''
 let cursorVisible = true
 let cursorBlinkTimer: ReturnType<typeof setInterval> | null = null
 
-const CURSOR_WIDTH = 8
-const CURSOR_HEIGHT = 16
-const CURSOR_TOP_OFFSET = (FONT_HEIGHT - CURSOR_HEIGHT) / 2
-const CURSOR_COLOR = '#ffff00'
+const CURSOR_COLOR = '#aa5500'
 const CURSOR_BLINK_INTERVAL_MS = 675
 
 const restartCursorBlink = (): void => {
@@ -86,7 +83,11 @@ export const renderTerminalInputOverlay = (): void => {
     ctx.fillRect(px, py, charWidth * FONT_WIDTH, FONT_HEIGHT)
     ctx.fillStyle = colors.text
     ctx.font = getTerminalCanvasFont(
-      getTerminalFontForChar(ch, terminalState.selectedFont)
+      getTerminalFontForChar(
+        ch,
+        terminalState.selectedFont,
+        terminalState.latinFont
+      )
     )
     ctx.textBaseline = 'top'
     ctx.fillText(ch, px, py)
@@ -102,12 +103,13 @@ export const renderTerminalInputOverlay = (): void => {
   }
 
   if (cursorVisible && terminalState.cursorVisible) {
+    const height = terminalState.underlineCursor ? 2 : FONT_HEIGHT
     ctx.fillStyle = CURSOR_COLOR
     ctx.fillRect(
       position.x * FONT_WIDTH,
-      position.y * FONT_HEIGHT + CURSOR_TOP_OFFSET,
-      CURSOR_WIDTH,
-      CURSOR_HEIGHT
+      (position.y + 1) * FONT_HEIGHT - height,
+      FONT_WIDTH,
+      height
     )
   }
 }

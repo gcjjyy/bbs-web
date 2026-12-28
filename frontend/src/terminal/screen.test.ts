@@ -48,14 +48,14 @@ test('either half of a Korean character selects the full glyph', () => {
 test('pointer positions use the scaled canvas and clamp to the last cell', () => {
   const canvas = document.createElement('canvas')
   canvas.getBoundingClientRect = () =>
-    ({ width: 320, height: 264, left: 7, top: 8 }) as DOMRect
+    ({ width: 320, height: 232, left: 7, top: 8 }) as DOMRect
   expect(getCellAtPoint(canvas, 11, 24)).toEqual({ x: 1, y: 2 })
-  expect(getCellAtPoint(canvas, -2, 1000)).toEqual({ x: 0, y: 32 })
-  expect(getCellAtPoint(canvas, 327, 272)).toEqual({ x: 79, y: 32 })
+  expect(getCellAtPoint(canvas, -2, 1000)).toEqual({ x: 0, y: 28 })
+  expect(getCellAtPoint(canvas, 327, 240)).toEqual({ x: 79, y: 28 })
 })
 
 test('scrollback is bounded, stable during output and cleared on reset', () => {
-  const count = MAX_SCROLLBACK_LINES + 35
+  const count = MAX_SCROLLBACK_LINES + 31
   output(
     Array.from({ length: count }, (_, index) => String(index)).join('\r\n')
   )

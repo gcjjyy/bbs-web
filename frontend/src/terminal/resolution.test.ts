@@ -13,11 +13,11 @@ function makeLayer() {
 afterEach(() => vi.unstubAllGlobals())
 
 test.each([
-  [320, 1, 640, 528],
-  [800, 1, 800, 660],
-  [960, 1.25, 1200, 990],
-  [390, 3, 1200, 990],
-  [1920, 2, 2560, 2112]
+  [320, 1, 640, 464],
+  [800, 1, 800, 580],
+  [960, 1.25, 1200, 870],
+  [390, 3, 1200, 870],
+  [1920, 2, 2560, 1856]
 ])(
   'keeps cells square for Hangul at width %i and pixel ratio %f',
   (width, dpr, pixels, height) => {
@@ -31,7 +31,7 @@ test.each([
     expect(resize()).toBe(false)
     for (const { el, ctx } of [surface, overlay]) {
       expect([el.width, el.height]).toEqual([pixels, height])
-      expect(el.width / 40).toBe(el.height / 33)
+      expect(el.width / 40).toBe(el.height / 29)
       expect(ctx.setTransform).toHaveBeenCalledExactlyOnceWith(
         pixels / 640,
         0,

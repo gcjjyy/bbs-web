@@ -1,6 +1,56 @@
 import { render, screen, fireEvent } from '@testing-library/react'
 import { vi } from 'vitest'
-import { DownloadModal, FileSelectModal, NotificationModal } from './index'
+import {
+  DownloadModal,
+  FileSelectModal,
+  FindModal,
+  NotificationModal,
+  SaveModal
+} from './index'
+
+test('screen save selects the dated DOS filename and accepts a new one', () => {
+  const save = vi.fn()
+  const close = vi.fn()
+  render(<SaveModal show onClose={close} onSave={save} />)
+  const name = screen.getByRole<HTMLInputElement>('textbox', {
+    name: '파일 이름'
+  })
+  expect(name).toHaveFocus()
+  expect(name.value).toMatch(/^I\d{4}\.CHA$/)
+  expect(name.selectionStart).toBe(0)
+  expect(name.selectionEnd).toBe(name.value.length)
+  fireEvent.change(name, { target: { value: '   ' } })
+  fireEvent.click(screen.getByRole('button', { name: '저장' }))
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.change(name, { target: { value: '통신 화면.txt' } })
+  fireEvent.click(screen.getByRole('button', { name: '저장' }))
+  expect(save).toHaveBeenCalledWith('통신 화면.txt')
+  expect(close).not.toHaveBeenCalled()
+})
+
+test('the find prompt clears a miss with Ctrl-Y and retains the next match', () => {
+  const props = {
+    onFind: vi.fn((query: string) => query === '도스박물관'),
+    onHide: vi.fn(),
+    onExited: vi.fn()
+  }
+  const { rerender } = render(<FindModal show {...props} />)
+  const input = screen.getByRole('textbox', { name: '찾을 글월' })
+  fireEvent.change(input, { target: { value: '다른 글월' } })
+  fireEvent.click(screen.getByRole('button', { name: '찾기' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('찾는 글월이 없습니다.')
+  fireEvent.keyDown(input, { key: 'y', ctrlKey: true })
+  expect(input).toHaveValue('')
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.change(input, { target: { value: '도스박물관' } })
+  fireEvent.click(screen.getByRole('button', { name: '찾기' }))
+  expect(props.onHide).toHaveBeenCalledOnce()
+  rerender(<FindModal show={false} {...props} />)
+  rerender(<FindModal show {...props} />)
+  expect(screen.getByRole('textbox', { name: '찾을 글월' })).toHaveValue(
+    '도스박물관'
+  )
+})
 
 test('file selection focuses the default action and Esc cancels once', () => {
   const cancel = vi.fn()

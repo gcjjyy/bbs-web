@@ -3,199 +3,91 @@ button.iyagi-startup {
   position: absolute;
   inset: 0;
   z-index: 20;
-  display: grid;
-  grid-template-columns: 100%;
-  grid-template-rows: auto 1fr;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  container-type: size;
-  color: var(--bright);
-  background: var(--navy);
+  container-type: inline-size;
   font-family: IyagiGGC, NeoDunggeunmo, monospace;
   line-height: 1;
-  text-align: center;
-  white-space: nowrap;
+  text-align: left;
+  white-space: pre;
   user-select: none;
 }
 .iyagi-startup:focus-visible {
-  outline: 1px dotted var(--bright);
+  outline: 1px dotted #fff;
   outline-offset: -2px;
 }
-.iyagi-office {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 640 / 348;
-  display: grid;
-  align-items: center;
-}
-.iyagi-office::before {
-  content: '';
+.iyagi-boot {
   position: absolute;
   inset: 0;
-  background: url('/iyagi-office.svg') center / contain no-repeat;
-  image-rendering: pixelated;
-  /* Map the SVG's 255 / 170 / 85 palette to VGA's 252 / 168 / 84. */
-  filter: brightness(98.824%);
+  color: #fff;
+  background: #00a;
+  font-size: 2.5cqw;
 }
-.iyagi-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: 11.5fr 7.5fr;
-  grid-template-rows: 1.5em 3em 1.75em 2.125em 1.5em;
-  place-items: center;
-  box-sizing: border-box;
-  /* Keep the left edge beside the CRT as the type grows on small screens. */
-  font-size: clamp(2.5cqw, 12px, 3.375cqw);
-  width: 20em;
-  margin: 4.375cqw 0 0 25%;
-  padding: 0.375em 0.5em 1.125em;
-  background: var(--silver);
-  border: calc(2 * var(--edge)) solid;
-  border-color: var(--bright) var(--shadow) var(--shadow) var(--bright);
-  box-shadow: 0.1875em 0.1875em #000;
-}
-.iyagi-card::before {
-  content: '';
-  position: absolute;
-  inset: 0.375em 0.5em 0.625em;
-  border: var(--edge) solid;
-  border-color: var(--inset);
-}
-.iyagi-title {
-  grid-column: 1 / -1;
+.iyagi-office {
+  display: block;
   width: 100%;
-  line-height: 1.5;
-  background: var(--cyan);
-  box-shadow: inset 0 calc(-1 * var(--edge)) var(--shadow);
-}
-.iyagi-edition,
-.iyagi-company,
-.iyagi-wordmark {
-  line-height: 1.375;
-  border: var(--edge) solid;
-  border-color: var(--inset);
-  box-shadow: inset 0 0 0 var(--edge) var(--bright);
-}
-.iyagi-edition {
-  width: 10.5em;
-  color: var(--yellow);
-  background: #00a800;
-}
-.iyagi-company {
-  width: 9.5em;
-  background: #a80000;
-}
-.iyagi-museum {
-  grid-column: 2;
-  grid-row: 2 / 4;
-  padding-top: 0.5625em;
-}
-.iyagi-museum img {
-  display: block;
-  width: 2.75em;
-  height: 2.75em;
-  margin: 0 auto 0.25em;
-}
-.iyagi-wordmark {
-  display: block;
-  padding: 0.0625em 0.25em;
-  font-size: 0.875em;
-  background: #000;
-  box-shadow: none;
-}
-.iyagi-wordmark span {
-  color: var(--yellow);
-}
-.iyagi-wordmark span:nth-child(2) {
-  color: #fc5454;
-}
-.iyagi-wordmark span:nth-child(3) {
-  color: #54fcfc;
-}
-.iyagi-wordmark span:nth-child(4) {
-  color: #54fc54;
-}
-.iyagi-motto {
-  text-shadow: var(--edge) var(--edge) var(--shadow);
-}
-.iyagi-motto,
-.iyagi-wish {
-  grid-column: 1 / -1;
-  align-self: end;
-}
-.iyagi-wish {
-  width: 14em;
-  color: #000;
-  padding-bottom: 0.1875em;
-  border-bottom: var(--edge) solid var(--bright);
-  box-shadow: 0 var(--edge) var(--shadow);
+  background: url('/iyagi-office.svg') top / contain no-repeat;
+  image-rendering: pixelated;
 }
 .iyagi-dial {
-  display: grid;
-  grid-template-columns: 100%;
-  grid-template-rows: auto 1fr auto;
-  align-items: center;
-  padding: 0.625em 1em;
-  font-size: clamp(max(2.5cqw, 13px), 2.75cqh, 4cqw);
-  line-height: 1.375;
+  display: block;
+  padding-top: 0.25em;
 }
-.iyagi-response {
-  text-align: left;
-}
-.iyagi-response > span {
+.iyagi-dial > span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.iyagi-prompt {
-  color: var(--yellow);
+/* Keep the 16-pixel font grid aligned with the original 640 × 464 surface. */
+.iyagi-title-card,
+.iyagi-about-card {
+  position: absolute;
+  height: auto;
+  white-space: pre;
 }
-.iyagi-prompt::before,
-.iyagi-prompt::after {
-  content: '◆';
-  color: #54fcfc;
-  margin: 0 1em;
+.iyagi-title-card {
+  left: 25%;
+  top: 17.5cqw;
+  width: 50%;
 }
-.iyagi-hints {
-  display: flex;
-  justify-content: center;
-  gap: 3em;
-  padding-top: 0.5em;
-  border-top: var(--edge) solid #5454fc;
+.iyagi-about-card {
+  left: 21.25%;
+  top: 16.25cqw;
+  width: 56.25%;
 }
-.iyagi-hints kbd {
-  font: inherit;
-  padding: 0;
-  border-radius: 0;
-  background: var(--navy);
-  color: var(--yellow);
-}
-@container (aspect-ratio > 6 / 5) {
-  .iyagi-dial {
-    padding-block: 0.25em;
-    line-height: 1.125;
-    font-size: clamp(2.5cqw, 12px, 4.5cqh);
+@media (prefers-reduced-motion: no-preference) {
+  .iyagi-desktop {
+    --first-color: #aaa;
   }
-  .iyagi-hints {
-    padding-top: 0.25em;
+  .iyagi-laptop {
+    --first-color: #0aa;
+    --start-at: 80ms;
   }
-}
-/* A fixed zoom can make the canvas much taller than the phone is wide. */
-@container (aspect-ratio < 7 / 10) {
-  .iyagi-office {
-    aspect-ratio: auto;
-    padding-top: 54.375cqw;
+  .iyagi-office text:first-child {
+    animation: iyagi-monitor 80ms var(--start-at, 0ms) step-end backwards;
   }
-  .iyagi-office::before {
-    background-position: top;
-  }
-  .iyagi-card {
-    margin: clamp(-6cqw, 25cqh - 40cqw, 20cqw) auto 0;
-    font-size: 4.375cqw;
+  .iyagi-office text:last-child {
+    animation: iyagi-show 80ms var(--start-at, 0ms) step-end backwards;
   }
   .iyagi-dial {
-    grid-template-rows: auto auto auto;
-    font-size: 4.5cqw;
+    animation: iyagi-show 160ms step-end;
+  }
+  .iyagi-title-card {
+    animation: iyagi-show 200ms step-end;
+  }
+}
+@keyframes iyagi-monitor {
+  from {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+    fill: var(--first-color);
+  }
+}
+@keyframes iyagi-show {
+  from {
+    opacity: 0;
   }
 }

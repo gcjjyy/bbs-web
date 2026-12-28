@@ -32,6 +32,7 @@ export default function FindModal({
   return (
     <DosDialog
       title="글월 찾기"
+      size="find"
       show={show}
       onHide={onHide}
       onExited={() => {
@@ -40,21 +41,36 @@ export default function FindModal({
       }}
     >
       <form onSubmit={submit}>
-        <label className="dos-find">
-          찾을 글월
+        <div className="prompt-caption">
+          <span>
+            찾을 글월을 적으시고, 다 적었으면 Enter 글쇠를 눌러 주세요.　^Y는
+            지움
+          </span>
+        </div>
+        <div className="prompt-line">
           <input
+            aria-label="찾을 글월"
             ref={input}
             autoFocus
+            placeholder=" "
+            enterKeyHint="search"
             autoComplete="off"
             spellCheck={false}
             value={query}
+            onKeyDown={(event) => {
+              if (event.ctrlKey && event.key.toLowerCase() === 'y') {
+                event.preventDefault()
+                setQuery('')
+                setMissing(false)
+              }
+            }}
             onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => {
               setQuery(event.target.value)
               setMissing(false)
             }}
           />
-        </label>
+        </div>
         {missing && (
           <div role="alert" className="dos-find-error">
             찾는 글월이 없습니다.

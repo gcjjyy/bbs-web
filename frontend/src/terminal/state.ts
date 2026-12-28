@@ -26,6 +26,8 @@ export const terminalState: TerminalState = {
   rateY: 1,
   selectedDisplay: 'VGA',
   selectedFont: DEFAULT_FONT,
+  latinFont: DEFAULT_FONT,
+  underlineCursor: false,
   COLOR: [],
   ...initialSession()
 }

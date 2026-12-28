@@ -78,7 +78,7 @@ test('scrollback never activates old commands and returning live rebuilds', () =
 
 test('matches the separate horizontal and vertical scales of a DOS display', () => {
   terminal.current.getBoundingClientRect = () =>
-    ({ width: 640, height: 396, top: 0, left: 0 }) as DOMRect
+    ({ width: 640, height: 348, top: 0, left: 0 }) as DOMRect
   output('\r\n1. 목록')
   rebuildSmartMouse(box)
   expect(terminalState.smartMouse[0].px).toMatchObject({ y: 12, height: 12 })
@@ -88,7 +88,7 @@ test('matches the separate horizontal and vertical scales of a DOS display', () 
 
 test('a scrolled and zoomed canvas keeps the link outline in local coordinates', () => {
   terminal.current.getBoundingClientRect = () =>
-    ({ left: -250, top: -10, width: 1280, height: 1056 }) as DOMRect
+    ({ left: -250, top: -10, width: 1280, height: 928 }) as DOMRect
   output('\r\n1. 아주 긴 게시판 메뉴입니다')
   rebuildSmartMouse(box)
   expect(handleMouseMove(10, 35, terminal, box)).toBe(true)

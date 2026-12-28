@@ -6,20 +6,20 @@ export type ThemeMap = Record<ThemeName, ThemeColors>
 const THEMES: ThemeMap = {
   VGA: [
     '#000000', // Black
-    '#0000a8', // Blue
-    '#00a800', // Green
-    '#00a8a8', // Cyan
-    '#a80000', // Red
-    '#a800a8', // Magenta
-    '#a85400', // Brown
-    '#a8a8a8', // Light gray
-    '#545454', // Gray
-    '#5454fc', // Light blue
-    '#54fc54', // Light green
-    '#54fcfc', // Light cyan
-    '#fc5454', // Light red
-    '#fc54fc', // Light magenta
-    '#fcfc54', // Yellow
+    '#0000aa', // Blue
+    '#00aa00', // Green
+    '#00aaaa', // Cyan
+    '#aa0000', // Red
+    '#aa00aa', // Magenta
+    '#aa5500', // Brown
+    '#aaaaaa', // Light gray
+    '#555555', // Gray
+    '#5555ff', // Light blue
+    '#55ff55', // Light green
+    '#55ffff', // Light cyan
+    '#ff5555', // Light red
+    '#ff55ff', // Light magenta
+    '#ffff55', // Yellow
     '#ffffff' // White
   ],
   ACI: [

@@ -31,11 +31,11 @@ const SGR_TEXT_COLORS: Record<number, number> = {
   30: 0,
   31: 4,
   32: 2,
-  33: 14,
+  33: 6,
   34: 1,
   35: 5,
   36: 3,
-  37: 15,
+  37: 7,
   90: 8,
   91: 12,
   92: 10,
@@ -49,11 +49,11 @@ const SGR_BACKGROUND_COLORS: Record<number, number> = {
   40: 0,
   41: 4,
   42: 2,
-  43: 14,
+  43: 6,
   44: 1,
   45: 5,
   46: 3,
-  47: 15,
+  47: 7,
   100: 8,
   101: 12,
   102: 10,
@@ -63,12 +63,13 @@ const SGR_BACKGROUND_COLORS: Record<number, number> = {
   106: 11,
   107: 15
 }
-// Bold, dim, underline, blink, hidden and their "off" codes: accepted
+// Dim, underline, blink, hidden and their "off" codes: accepted
 // but not rendered
-const SGR_IGNORED = new Set([1, 2, 4, 5, 8, 22, 24, 25, 28])
+const SGR_IGNORED = new Set([2, 4, 5, 8, 24, 25, 28])
 
 const resetAttributes = (): void => {
   const { attr } = terminalState
+  attr.bold = false
   attr.reversed = false
   attr.textColor = 15
   attr.backgroundColor = 1
@@ -83,6 +84,12 @@ const applySgr = (parts: string[]): void => {
       resetAttributes()
     } else if (SGR_IGNORED.has(code)) {
       // Not rendered
+    } else if (code === 1) {
+      attr.bold = true
+      attr.textColor |= 8
+    } else if (code === 22) {
+      if (attr.bold) attr.textColor &= 7
+      attr.bold = false
     } else if (code === 7) {
       attr.reversed = true
     } else if (code === 27) {
@@ -92,7 +99,7 @@ const applySgr = (parts: string[]): void => {
     } else if (code === 49) {
       attr.backgroundColor = 1
     } else if (code in SGR_TEXT_COLORS) {
-      attr.textColor = SGR_TEXT_COLORS[code]
+      attr.textColor = SGR_TEXT_COLORS[code] | (attr.bold ? 8 : 0)
     } else if (code in SGR_BACKGROUND_COLORS) {
       attr.backgroundColor = SGR_BACKGROUND_COLORS[code]
     } else {
@@ -207,6 +214,7 @@ const restoreCursor = (): void => {
   terminalState.wrapPending = false
   attr.textColor = cursorStore.textColor ?? attr.textColor
   attr.backgroundColor = cursorStore.backgroundColor ?? attr.backgroundColor
+  attr.bold = cursorStore.bold ?? false
   attr.reversed = cursorStore.reversed ?? attr.reversed
 }
 

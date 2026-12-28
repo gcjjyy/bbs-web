@@ -1,0 +1,102 @@
+.dos-dialog.color-picker .modal-dialog {
+  margin: var(--frame-top) 0 0 var(--frame-left);
+  width: calc(640 * var(--ui-unit));
+  max-width: 100%;
+  min-height: 0;
+}
+.dos-dialog.color-picker .modal-content {
+  background: none;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+.dos-dialog.color-picker section {
+  position: absolute;
+  width: 7.5em;
+  padding: calc(0.375em - var(--edge)) calc(0.5em - var(--edge))
+    calc(0.6875em - var(--edge));
+  background: var(--silver);
+  border: var(--edge) solid;
+  border-color: white var(--shadow) var(--shadow) white;
+  text-align: center;
+}
+.dos-dialog.color-picker section::before {
+  content: '';
+  position: absolute;
+  inset: 0.1875em 0.3125em 0.5em;
+  border: var(--edge) solid;
+  border-color: var(--inset);
+  pointer-events: none;
+}
+.dos-dialog.color-picker section button {
+  display: block;
+  width: 100%;
+  height: 1em;
+  border: none;
+  padding: 0;
+}
+.dos-dialog.color-picker .color-which {
+  top: 5em;
+  left: 41.25%;
+  padding-top: calc(0.3125em - var(--edge));
+  padding-bottom: calc(0.875em - var(--edge));
+}
+.color-which > div {
+  height: 1.8125em;
+  border-bottom: 0.625em solid var(--cyan);
+}
+.dos-dialog.color-picker .color-which button {
+  background: var(--cyan);
+}
+.dos-dialog.color-picker .color-which button.active {
+  background: #a00;
+  color: var(--silver);
+}
+.dos-dialog.color-picker .color-preview {
+  top: 12.5em;
+  left: 47.5%;
+  width: 3em;
+  padding: calc(0.25em - var(--edge)) calc(0.5em - var(--edge));
+  height: 2.5em;
+}
+.dos-dialog.color-picker .color-preview button {
+  height: 1.5em;
+}
+.color-list {
+  top: 2em;
+  left: 70%;
+}
+.dos-dialog.color-picker .color-list .active {
+  background: #000;
+  color: var(--silver);
+}
+.dos-dialog.color-picker .color-close {
+  display: none;
+}
+@media (max-width: 639px), (pointer: coarse) {
+  .dos-dialog.color-picker .modal-dialog {
+    margin: 1em auto;
+    width: 18em;
+  }
+  .dos-dialog.color-picker .color-which,
+  .dos-dialog.color-picker .color-preview {
+    left: 0.5em;
+  }
+  .color-list {
+    top: 0;
+    right: 0.5em;
+    left: auto;
+  }
+  .dos-dialog.color-picker .color-close {
+    display: block;
+    position: absolute;
+    top: 16em;
+    left: 0.5em;
+  }
+  .dos-dialog.color-picker section button {
+    height: 2em;
+  }
+  .dos-dialog.color-picker .color-preview {
+    height: 3em;
+  }
+}

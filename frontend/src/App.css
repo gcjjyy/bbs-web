@@ -10,14 +10,14 @@
 }
 :root {
   --visible-height: 100dvh;
-  --ui-unit: min(calc(100vw / 640), calc(var(--visible-height) / 574));
-  --silver: #a8a8a8;
-  --shadow: #545454;
-  --bright: #fcfcfc;
-  --navy: #0000a8;
-  --cyan: #00a8a8;
-  --yellow: #fcfc54;
-  --ink: #202020;
+  --ui-unit: min(calc(100vw / 640), calc(var(--visible-height) / 480));
+  --silver: #aaa;
+  --shadow: #555;
+  --bright: #fff;
+  --navy: #00a;
+  --cyan: #0aa;
+  --yellow: #ff5;
+  --ink: #000;
   --raised: var(--bright) #000 #000 var(--bright);
   --inset: #000 var(--bright) var(--bright) #000;
 }
@@ -37,15 +37,20 @@ body {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* The bars live outside the 80 × 33 screen. The canvas always supplies its
-   own height. Only the space available for its width changes. */
+/* VGA gives the last 16 scanlines to the status strip. The menu floats
+   over the first row, unless pinned or needed for touch controls. */
 main {
   --keys-height: 0px;
   --side-keys: 0px;
-  --unit: var(--ui-unit);
+  --unit: min(
+    calc(100vw / 640),
+    calc(
+      (var(--visible-height) - var(--keys-height)) / (var(--raster-height) + 16)
+    )
+  );
   --edge: max(1px, round(nearest, var(--unit), 1px));
-  --menu-height: max(24px, round(nearest, 24 * var(--unit), 1px));
-  --status-height: max(22px, round(nearest, 22 * var(--unit), 1px));
+  --menu-height: calc(20 * var(--unit));
+  --status-height: calc(16 * var(--unit));
   --menu-space: var(--menu-height);
   --room: calc(
     var(--visible-height) - var(--menu-space) - var(--status-height) -
@@ -53,7 +58,7 @@ main {
   );
   --fit-width: min(
     100vw - 2 * var(--side-keys),
-    max(280px, var(--room) * 640 / 528)
+    max(280px, var(--room) * 640 / var(--raster-height))
   );
   --screen: 100%;
   width: min(100%, var(--fit-width));
@@ -61,13 +66,13 @@ main {
 main[data-keys='true'] {
   --keys-height: 44px;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   main[data-auto-hide='true'] {
     --menu-space: 0px;
   }
   main[data-auto-hide='true'] .iyagi-menu {
     position: absolute;
-    inset: 0 0 auto;
+    inset: 0 auto auto 0;
     height: var(--menu-height);
   }
   main[data-auto-hide='true']
@@ -79,7 +84,7 @@ main[data-keys='true'] {
 /* Whole cells let the font rasterizer place every stroke consistently. */
 @media (min-width: 640px) and (min-height: 620px) {
   main[data-zoom='fit'] {
-    width: min(100%, round(down, var(--fit-width), 80px));
+    width: min(100%, round(down, var(--fit-width) + 0.01px, 80px));
   }
 }
 main[data-zoom='1'],
@@ -97,6 +102,14 @@ main[data-zoom='2'] {
   container-type: inline-size;
   background: var(--navy);
 }
+@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
+  main[data-auto-hide='true'][data-zoom='fit'] .communication-screen {
+    --menu-height: 3.125cqw;
+  }
+  main[data-auto-hide='true'][data-zoom='fit'] .connection-bar {
+    --status-height: 2.5cqw;
+  }
+}
 .communication-screen {
   position: relative;
 }
@@ -112,8 +125,9 @@ main[data-zoom='2'] {
 .iyagi-menu,
 .connection-bar,
 .key-bar {
-  font-size: clamp(12px, round(nearest, 2.5cqw, 1px), 48px);
-  color: var(--ink);
+  font-size: 2.5cqw;
+  line-height: 1;
+  color: var(--shadow);
   background: var(--silver);
   user-select: none;
 }
@@ -121,25 +135,26 @@ main[data-zoom='2'] {
   display: grid;
   position: relative;
   z-index: 5;
-  width: 100%;
+  width: 98.75%;
   height: var(--menu-height);
-  grid-template-columns: 32fr 70fr 86fr repeat(4, 56fr) 112fr;
-  align-items: stretch;
-  gap: 1.875%;
-  padding: calc(2 * var(--edge)) 1.25%;
+  grid-template-columns: 32fr 72fr 96fr repeat(4, 72fr) 128fr 16fr;
   box-shadow:
-    inset 0 var(--edge) var(--bright),
-    inset 0 calc(-1 * var(--edge)) #000;
+    0.5em 0.0625em #000,
+    0.5em 0.125em var(--shadow);
 }
 .menu-group {
   position: relative;
+  margin-left: 1em;
   min-width: 0;
   min-height: 0;
+}
+.menu-group:nth-child(-n + 2) {
+  margin-left: 0.5em;
 }
 .iyagi-menu .menu-name,
 .key-bar button {
   border: var(--edge) solid;
-  border-color: var(--raised);
+  border-color: var(--bright) var(--shadow) var(--shadow) var(--bright);
   background: var(--silver);
   box-shadow: inset calc(-1 * var(--edge)) calc(-1 * var(--edge)) var(--shadow);
   width: 100%;
@@ -148,17 +163,28 @@ main[data-zoom='2'] {
   align-items: center;
   justify-content: center;
 }
+@container (width >= 520px) {
+  .iyagi-menu .menu-name {
+    padding-bottom: 0.125em;
+  }
+  .menu-group:nth-child(n + 4) .menu-name {
+    gap: 0.5em;
+  }
+  .connection-bar > :first-child {
+    padding-right: 0.1875em;
+  }
+}
 .menu-name img {
   height: 100%;
   width: 100%;
   object-fit: contain;
+  image-rendering: pixelated;
 }
 .iyagi-menu .nameplate {
   min-height: 0;
   background: var(--navy);
-  color: var(--bright);
-  border: var(--edge) solid;
-  border-color: var(--inset);
+  color: var(--yellow);
+  margin: 0.0625em 0 0.1875em 1em;
   text-align: center;
 }
 .iyagi-menu .menu-name[aria-expanded='true'],
@@ -172,7 +198,12 @@ main[data-zoom='2'] {
   outline: none;
   box-shadow: none;
 }
-.iyagi-menu .menu-name[aria-expanded='true'],
+.iyagi-menu .menu-name[aria-expanded='true'] {
+  border-color: white white var(--shadow);
+  box-shadow:
+    inset 0 calc(-1 * var(--edge)) var(--shadow),
+    inset 0 calc(-2 * var(--edge)) var(--silver);
+}
 .key-bar button:is(:active, [aria-pressed='true']) {
   border-color: var(--inset);
 }
@@ -181,49 +212,47 @@ main[data-zoom='2'] {
   .connection-bar button:hover,
   .key-bar button:not([aria-pressed='true']):hover {
     color: #000;
-    background: #d4d4d4;
+    background: #ddd;
   }
   .iyagi-menu .nameplate:hover {
-    color: var(--yellow);
+    color: var(--bright);
   }
 }
 .iyagi-list {
   position: absolute;
-  top: calc(100% + var(--edge));
+  top: 100%;
   left: 0;
   width: max-content;
-  min-width: 8em;
+  min-width: 7.5em;
   max-height: calc(var(--visible-height) - var(--menu-height));
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--shadow) var(--silver);
   background: var(--silver);
   border: var(--edge) solid;
-  border-color: var(--raised);
-  padding: calc(2 * var(--edge));
-  box-shadow: calc(3 * var(--edge)) calc(3 * var(--edge)) #000;
+  border-color: var(--bright) var(--shadow) var(--shadow) var(--bright);
+  padding-block: var(--edge);
+  box-shadow: var(--edge) var(--edge) var(--shadow);
 }
-.menu-group:nth-child(n + 6) .iyagi-list {
+.menu-group:last-of-type .iyagi-list {
   left: auto;
-  right: 0;
+  right: -3.875em;
 }
 .iyagi-list button {
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 1.25em;
-  padding: 0 0.375em;
-  gap: 0.75em;
+  min-height: 1em;
+  padding: 0 calc(0.5em - var(--edge));
+  gap: 0.5em;
 }
-.iyagi-list [aria-checked] span::before {
+.iyagi-list [aria-checked='true'] span::before {
   content: '';
   display: inline-block;
   width: 0.75em;
   height: 0.625em;
-  margin-right: 0.375em;
-}
-.iyagi-list [aria-checked='true'] span::before {
+  margin-right: 0.25em;
   background: currentColor;
   clip-path: polygon(0 40%, 33% 70%, 85% 0, 100% 15%, 33% 100%, 0 65%);
 }
@@ -233,56 +262,74 @@ main[data-zoom='2'] {
   padding: 0;
   color: inherit;
 }
-.iyagi-list .chosen kbd {
-  color: var(--yellow);
-}
 .menu-divide {
-  border-top: var(--edge) solid var(--shadow);
+  border-top: var(--edge) solid #000;
   box-shadow: inset 0 var(--edge) var(--bright);
-  margin-top: var(--edge);
-  padding-top: calc(2 * var(--edge));
+  margin-top: 0.1875em;
+  padding-top: calc(0.3125em - var(--edge));
 }
 .connection-bar {
   display: grid;
-  grid-template-columns: 80fr 44fr 88fr 104fr 168fr 84fr 72fr;
+  grid-template-columns: 84fr 48fr 96fr 112fr 136fr 96fr 68fr;
   height: var(--status-height);
   text-align: center;
-  border-top: var(--edge) solid var(--bright);
-  border-bottom: var(--edge) solid var(--shadow);
-  align-items: stretch;
 }
 .connection-bar > * {
   display: block;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
-  line-height: calc(var(--status-height) - 2 * var(--edge));
-  border-right: var(--edge) solid var(--shadow);
+  line-height: var(--status-height);
+  border-right: var(--edge) solid #000;
   border-left: var(--edge) solid var(--bright);
 }
-
-.connection-bar .dial-target {
-  text-overflow: ellipsis;
-  padding: 0 0.25em;
+.connection-bar > :first-child {
+  border-left: none;
+}
+.connection-bar > :last-child {
+  border-right: none;
+}
+.dial-target span {
+  white-space: pre;
 }
 .connection-bar .lamps {
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  gap: 0.1875em;
-  padding: 0.1875em 0.25em;
+  grid-template-columns: 1.375fr 1fr;
+  gap: 0.125em;
+  align-content: center;
+  padding-inline: calc(0.25em - var(--edge));
 }
 .lamps i {
+  height: 0.75em;
   border: var(--edge) solid;
-  border-color: var(--inset);
+  border-color: #000;
   background: var(--shadow);
-  box-shadow: inset 0 0 0 var(--edge) #242424;
+  box-shadow:
+    inset 0 0 0 var(--edge) #fff,
+    inset 0 0 0 0.1875em var(--silver);
 }
 .lamps.online i,
 .lamps.connecting i:first-child {
-  background: #54fc54;
+  background: #5f5;
 }
 .lamps.error i {
-  background: #fc5454;
+  background: #f55;
+}
+.connection-bar.history {
+  grid-template-columns: 84fr 64fr repeat(4, 40fr) 128fr 136fr 68fr;
+}
+.history .up::before,
+.history .down::before {
+  content: '';
+  display: inline-block;
+  width: 0.875em;
+  height: 0.4375em;
+  vertical-align: 0.125em;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.history .up::before {
+  transform: rotate(180deg);
 }
 .key-bar {
   display: grid;
@@ -293,6 +340,9 @@ main[data-zoom='2'] {
   gap: 3px;
   color: #000;
   background: var(--shadow);
+}
+main:has(.connection-bar.history) .terminal-input-overlay {
+  visibility: hidden;
 }
 .viewport {
   overflow: auto;
@@ -383,6 +433,10 @@ main:not([data-zoom='fit']) .viewport {
     --menu-height: 36px;
     --status-height: 30px;
   }
+  .iyagi-menu {
+    width: 100%;
+    box-shadow: none;
+  }
   .iyagi-list button {
     min-height: 2.25em;
   }
@@ -396,7 +450,7 @@ main:not([data-zoom='fit']) .viewport {
     font-size: 16px;
   }
 }
-/* Keep the 33 rows usable when a phone is turned sideways. */
+/* Keep the terminal rows usable when a phone is turned sideways. */
 @media (orientation: landscape) and (min-width: 480px) and (max-height: 500px) {
   main[data-keys='true'][data-zoom='fit'] {
     --side-keys: min(64px, 10vw);
@@ -426,6 +480,10 @@ main:not([data-zoom='fit']) .viewport {
     gap: 2px;
     font-size: clamp(12px, 3.75cqw, 16px);
   }
+  .menu-group,
+  .menu-group:nth-child(-n + 2) {
+    margin-left: 0;
+  }
   .iyagi-menu .nameplate {
     display: none;
   }
@@ -440,6 +498,13 @@ main:not([data-zoom='fit']) .viewport {
     grid-template-columns: 66fr 32fr 76fr 142fr 80fr;
     font-size: clamp(11px, 3.45cqw, 16px);
   }
+  .connection-bar.history {
+    grid-template-columns: 54fr 50fr repeat(4, 34fr) 112fr 62fr;
+    font-size: 3cqw;
+  }
+  .history .extra {
+    display: none;
+  }
   .connection-bar .charset,
   .connection-bar > :last-child {
     display: none;
@@ -451,6 +516,7 @@ main:not([data-zoom='fit']) .viewport {
   }
   .lamps i {
     height: 0.875em;
+    box-shadow: inset 0 0 0 1px var(--silver);
   }
 }
 @container (width < 360px) {

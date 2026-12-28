@@ -11,6 +11,8 @@ import {
   type KeyboardEvent
 } from 'react'
 import {
+  CANVAS_HEIGHT,
+  PAGE_LINES,
   SECONDARY_FONT,
   DEFAULT_FONT,
   DISPLAYS
@@ -21,6 +23,9 @@ import TerminalInput from './components/TerminalInput'
 import ConnectionBar from './components/ConnectionBar'
 import Startup from './components/Startup'
 import Help from './components/Help'
+import ModemStatus from './components/ModemStatus'
+import Tools from './components/Tools'
+import Colors from './components/Colors'
 import KeyBar from './components/KeyBar'
 import {
   DownloadModal,
@@ -28,6 +33,7 @@ import {
   NotificationModal,
   FileSelectModal,
   FindModal,
+  SaveModal,
   HostModal
 } from './components/modals'
 import {
@@ -68,20 +74,31 @@ import {
 } from './terminal/inputOverlay'
 import { createTextInputTracker } from './terminal/textInput'
 import useZmodem from './hooks/useZmodem'
-import type { ThemeName } from './themes'
+import THEMES, { type ThemeName } from './themes'
 import { getTerminalCanvasFont } from './utils/terminalFont'
 
 function App() {
   const [notification, notify] = useState<{ title: string; text: string }>()
   const [intro, setIntro] = useState<'boot' | 'about' | null>('boot')
+  const [saving, setSaving] = useState(false)
+  const [modem, setModem] = useState(false)
+  const [tool, setTool] = useState<'alarm' | 'macro' | 'yard' | null>(null)
+  const [colors, setColors] = useState(false)
+  const [palette, setPalette] = useState<[number, number]>([15, 1])
+  const [history, setHistory] = useState(false)
+  const [underline, setUnderline] = useState(false)
+  const [shortcuts, setShortcuts] = useState(true)
+  const [latinFont, setLatinFont] = useState(() =>
+    cookies.get('latinFont') === SECONDARY_FONT ? SECONDARY_FONT : DEFAULT_FONT
+  )
   const [finding, setFinding] = useState(false)
-  const [help, setHelp] = useState<1 | 2>()
+  const [help, setHelp] = useState<{ page: 1 | 2; topic?: number }>()
   const [font, setFont] = useState(() =>
     cookies.get('font') === SECONDARY_FONT ? SECONDARY_FONT : DEFAULT_FONT
   )
   const [hangul, setHangul] = useState(false)
   const [autoHide, setAutoHide] = useState(
-    () => cookies.get('autoHide') === 'on'
+    () => cookies.get('autoHide') !== 'off'
   )
   const [keyMedia] = useState(() =>
     window.matchMedia?.('(pointer: coarse), (max-width: 600px)')
@@ -130,6 +147,10 @@ function App() {
   const modalOpen = !!(
     notification ||
     hostDialog ||
+    saving ||
+    colors ||
+    modem ||
+    tool ||
     finding ||
     help ||
     state.rzDiag ||
@@ -169,6 +190,7 @@ function App() {
     scrollTerminal(lines, canvas, box, input)
   }, [])
   const live = () => {
+    setHistory(false)
     if (getScrollOffset()) scroll(-Infinity)
     else select(null)
   }
@@ -194,6 +216,7 @@ function App() {
     if (input.current) tracker.reset(input.current)
     setCtrl(false)
     select(null)
+    setHistory(false)
     transfer.resetTransfer()
   }
 
@@ -240,16 +263,21 @@ function App() {
   }
 
   useLayoutEffect(() => {
+    terminalState.underlineCursor = underline
+    terminalState.latinFont = latinFont
+    cookies.set('latinFont', latinFont, { expires: 365 })
     terminalState.selectedFont = font
     cookies.set('font', font, { expires: 365 })
     if (terminalState.ctx2d)
       terminalState.ctx2d.font = getTerminalCanvasFont(font)
     terminalState.selectedDisplay = display
     initializeColors(display)
+    terminalState.COLOR[15] = THEMES[display][palette[0]]
+    terminalState.COLOR[1] = THEMES[display][palette[1]]
     cookies.set('display', display, { expires: 365 })
     if (canvas.current === terminalState.ctx2d?.canvas)
       redrawTerminal(canvas, box, input)
-  }, [display, font])
+  }, [display, font, latinFont, underline, palette])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -279,8 +307,18 @@ function App() {
         if (!signal.aborted) redrawTerminal(canvas, box, input)
       })
     }
+    const root = document.documentElement
+    const main = surface.closest('main')
     const viewport = surface.closest('.viewport')
+    const measureFrame = () => {
+      if (!main) return
+      const { top, left, width } = main.getBoundingClientRect()
+      root.style.setProperty('--frame-left', left + 'px')
+      root.style.setProperty('--frame-top', top + 'px')
+      root.style.setProperty('--ui-unit', width / 640 + 'px')
+    }
     const resize = () => {
+      measureFrame()
       if (viewport)
         viewport.classList.toggle(
           'pan-vertical',
@@ -345,6 +383,8 @@ function App() {
     return () => {
       controller.abort()
       observer?.disconnect()
+      for (const prop of ['--ui-unit', '--frame-top', '--frame-left'])
+        root.style.removeProperty(prop)
       document.documentElement.style.removeProperty('--visible-height')
       setupTerminalInputOverlay(null)
       disconnectSocket()
@@ -369,11 +409,13 @@ function App() {
       ? getSelectedText(selection.start, selection.end)
       : getVisibleText()
 
-  const saveScreen = () => {
+  const saveScreen = (filename: string) => {
+    setSaving(false)
+    restoreFocus()
     const link = document.createElement('a')
     const file = new Blob([screenText()], { type: 'text/plain;charset=utf-8' })
     link.href = URL.createObjectURL(file)
-    link.download = 'iyagi.txt'
+    link.download = filename
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 1000)
   }
@@ -399,8 +441,30 @@ function App() {
     )
     setCtrl(false)
   }
+  const historyKey = (key: string) => {
+    switch (key) {
+      case 'Escape':
+        return live()
+      case 'ArrowUp':
+        return scroll(1)
+      case 'ArrowDown':
+        return scroll(-1)
+      case 'PageUp':
+        return scroll(PAGE_LINES)
+      case 'PageDown':
+        return scroll(-PAGE_LINES)
+      case 'Home':
+        return scroll(Infinity)
+      case 'End':
+        return scroll(-Infinity)
+      case 's':
+      case 'S':
+        return setSaving(true)
+    }
+  }
   const press = (key: string) => {
     focus()
+    if (history) return historyKey(key)
     if (key === 'Control') {
       setCtrl((value) => !value)
       return
@@ -423,13 +487,17 @@ function App() {
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (history) {
+      event.preventDefault()
+      return historyKey(event.key)
+    }
     if (
       event.shiftKey &&
       !event.ctrlKey &&
       ['PageUp', 'PageDown'].includes(event.key)
     ) {
       event.preventDefault()
-      scroll(event.key === 'PageUp' ? 32 : -32)
+      scroll(event.key === 'PageUp' ? PAGE_LINES : -PAGE_LINES)
       return
     }
     if (
@@ -467,7 +535,12 @@ function App() {
   }
 
   return (
-    <main data-zoom={zoom} data-auto-hide={autoHide} data-keys={keys}>
+    <main
+      style={{ '--raster-height': CANVAS_HEIGHT } as React.CSSProperties}
+      data-zoom={zoom}
+      data-auto-hide={autoHide}
+      data-keys={keys}
+    >
       <section className="console-shell" aria-label="터미널">
         <div className="communication-screen">
           <Navigation
@@ -483,24 +556,36 @@ function App() {
               setAutoHide(!autoHide)
             }}
             onFont={setFont}
-            onHelp={(page = 1) => setHelp(page)}
-            onAbout={() => setIntro('about')}
-            onConnection={() =>
+            onHelp={(page = 1, topic) => setHelp({ page, topic })}
+            onTransferStatus={() =>
               showNotification(
-                '모뎀 상태',
-                [
-                  address,
-                  online
-                    ? '연결'
-                    : connection.phase === 'connecting'
-                      ? '연결 중'
-                      : connection.phase === 'error'
-                        ? connection.message
-                        : '접속 종료',
-                  '80열 33행  /  ZMODEM'
-                ].join('\n')
+                '전송상태',
+                online
+                  ? 'ZMODEM 대기 중\nBBS에서 파일 송수신을 시작하세요.'
+                  : 'BBS에 먼저 접속하세요.'
               )
             }
+            onAbout={() => setIntro('about')}
+            onConnection={() => setModem(true)}
+            onTool={(value) => {
+              if (value === 'yard' && !online) {
+                showNotification('이야기마당', 'BBS에 먼저 접속하세요.')
+              } else setTool(value)
+            }}
+            onColors={() => setColors(true)}
+            onLatinFont={() =>
+              setLatinFont(
+                latinFont === DEFAULT_FONT ? SECONDARY_FONT : DEFAULT_FONT
+              )
+            }
+            shortcuts={shortcuts}
+            onShortcuts={() => setShortcuts(!shortcuts)}
+            underline={underline}
+            onCursor={() => setUnderline(!underline)}
+            onRefresh={() => {
+              live()
+              redrawTerminal(canvas, box, input)
+            }}
             onEncoding={() =>
               showNotification(
                 '한글 종류',
@@ -513,8 +598,11 @@ function App() {
               resetInput()
               setConnection({ phase: 'offline' })
             }}
-            onScroll={scroll}
-            onSave={saveScreen}
+            onHistory={() => {
+              if (history) live()
+              else setHistory(true)
+            }}
+            onSave={() => setSaving(true)}
             onFind={() => setFinding(true)}
             onClear={() => {
               live()
@@ -568,11 +656,18 @@ function App() {
         </div>
         <ConnectionBar
           state={connection}
+          history={history}
+          startup={intro === 'boot'}
+          onSave={() => setSaving(true)}
+          onScroll={(lines) => {
+            scroll(lines)
+            focus()
+          }}
           address={address}
           hangul={hangul}
           retry={() => connect(target)}
           onHostChange={() => setHostDialog(true)}
-          onHelp={() => setHelp(1)}
+          onHelp={() => setHelp({ page: 1 })}
           onCopy={copyScreen}
           onLive={() => {
             live()
@@ -583,9 +678,13 @@ function App() {
       </section>
       <TerminalInput
         commandRef={input}
-        disabled={!online || state.isActive || intro === 'about'}
+        disabled={!online || state.isActive || intro === 'about' || history}
         onCommandBlur={() => tracker.flushPendingHangul()}
         onCommandInput={(field, composing, type) => {
+          if (history) {
+            tracker.reset(field)
+            return
+          }
           if (field.value) setHangul(/[ㄱ-ㅎㅏ-ㅣ가-힣]$/.test(field.value))
           if (
             ctrl &&
@@ -608,9 +707,46 @@ function App() {
         onCompositionEnd={tracker.compositionEnd}
         onKeyDown={onKeyDown}
         onPaste={(text) => {
+          if (history) return
           live()
           tracker.flushPendingHangul()
           sendTerminalInput(normalizePastedText(text))
+        }}
+      />
+      <Tools
+        panel={tool}
+        blocked={!shortcuts || !online || modalOpen || !!intro || history}
+        onClose={() => {
+          setTool(null)
+          restoreFocus()
+        }}
+      />
+      <ModemStatus
+        show={modem}
+        address={address}
+        state={connection}
+        onClose={() => {
+          setModem(false)
+          restoreFocus()
+        }}
+      />
+      {colors && (
+        <Colors
+          palette={palette}
+          theme={display}
+          onChange={setPalette}
+          onClose={() => {
+            setColors(false)
+            restoreFocus()
+          }}
+        />
+      )}
+      <SaveModal
+        show={saving}
+        onSave={saveScreen}
+        onClose={() => {
+          setSaving(false)
+          restoreFocus()
         }}
       />
       <FindModal
@@ -627,7 +763,8 @@ function App() {
       />
       <Help
         show={!!help}
-        initialPage={help}
+        initialPage={help?.page}
+        initialTopic={help?.topic}
         onHide={() => setHelp(undefined)}
         onExited={restoreFocus}
       />
