@@ -6,13 +6,17 @@ import '@testing-library/jest-dom/vitest'
 import { vi } from 'vitest'
 
 Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
-  value: () => ({
-    clearRect: vi.fn(),
-    fillRect: vi.fn(),
-    fillText: vi.fn(),
-    drawImage: vi.fn(),
-    getImageData: vi.fn(() => ({})),
-    measureText: vi.fn((text: string) => ({ width: text.length * 8 })),
-    putImageData: vi.fn()
-  })
+  value(this: HTMLCanvasElement) {
+    return {
+      canvas: this,
+      setTransform: vi.fn(),
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      fillText: vi.fn(),
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => ({})),
+      measureText: vi.fn((text: string) => ({ width: text.length * 8 })),
+      putImageData: vi.fn()
+    }
+  }
 })

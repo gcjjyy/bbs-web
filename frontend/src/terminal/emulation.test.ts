@@ -423,3 +423,24 @@ test('private blocks remain copyable and render after a redraw', () => {
   expect(terminalState.ctx2d?.fillRect).toHaveBeenCalledWith(48, 0, 8, 16)
   expect(terminalState.ctx2d?.fillRect).toHaveBeenCalledWith(72, 0, 8, 16)
 })
+
+test('scroll copies physical rows into logical coordinates on a scaled display', () => {
+  const canvas = document.createElement('canvas')
+  canvas.width = 960
+  canvas.height = 792
+  const ctx = { ...createContext(), canvas }
+  terminalState.ctx2d = ctx
+  redrawTerminal(terminalRef, smartMouseBoxRef, commandRef)
+  output('\n'.repeat(33))
+  expect(ctx.drawImage).toHaveBeenCalledWith(
+    canvas,
+    0,
+    24,
+    960,
+    768,
+    0,
+    0,
+    640,
+    512
+  )
+})

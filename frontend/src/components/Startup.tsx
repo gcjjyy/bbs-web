@@ -37,20 +37,26 @@ export default function Startup({
         </span>
       </span>
       <span className="iyagi-dial">
-        {about ? (
-          <>
-            <span>도스박물관 BBS · 웹 터미널</span>
-            <span>© 2019 QuickBASIC</span>
-          </>
-        ) : (
-          <>
-            <span>ATDT{address}</span>
-            <span>{online ? 'CONNECT' : '전화 거는 중...'}</span>
-          </>
-        )}
-        <span className="iyagi-hints">
-          F10 차림표　 F1 사용설명서　{' '}
+        <span className="iyagi-response">
+          <span>{about ? '도스박물관 BBS · 웹 터미널' : `ATDT${address}`}</span>
+          <span>
+            {about
+              ? '© 2019 QuickBASIC'
+              : online
+                ? 'CONNECT'
+                : '전화 거는 중...'}
+          </span>
+        </span>
+        <span className="iyagi-prompt">
           {about ? 'Esc 닫기' : '아무 글쇠나 누르세요'}
+        </span>
+        <span className="iyagi-hints">
+          <span>
+            <kbd>F10</kbd> 차림표
+          </span>
+          <span>
+            <kbd>F1</kbd> 사용설명서
+          </span>
         </span>
       </span>
     </button>

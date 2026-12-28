@@ -119,17 +119,24 @@ export const moveCommandInputPosition = (
 
   const tmLeft = bcr.left + window.pageXOffset
   const tmTop = bcr.top + window.pageYOffset
-  // A zoomed canvas can extend outside its horizontal scroll area. Keep the
-  // IME anchor on screen so the hidden textarea never widens the document.
+  // The scrolled canvas can extend outside its viewport at fixed zoom.
+  // Keep the IME anchor from enlarging the document in either direction.
   const cmLeft = Math.max(
     0,
     Math.min(window.innerWidth - 1, tmLeft + scaledCursorX)
   )
-  const cmTop = tmTop + scaledCursorY - (20 - 16 * terminalState.rateY) / 2
+  const cmTop = Math.max(
+    0,
+    Math.min(
+      window.innerHeight - 1,
+      tmTop + scaledCursorY - (20 - FONT_HEIGHT * terminalState.rateY) / 2
+    )
+  )
 
   commandRef.current.style.left = `${cmLeft}px`
   commandRef.current.style.top = `${cmTop}px`
-  commandRef.current.style.fontSize = `${16 * terminalState.rate}px`
+  // iOS zooms the page when an input smaller than 16px receives focus.
+  commandRef.current.style.fontSize = `${Math.max(16, FONT_HEIGHT * terminalState.rate)}px`
 }
 
 const eraseLine = (y: number, mode: number): void => {

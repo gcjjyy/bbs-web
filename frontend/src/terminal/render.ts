@@ -102,12 +102,14 @@ const copyScrolledRows = (
   ) {
     count++
   }
+  // drawImage reads device pixels but writes through the context transform.
+  const scale = ctx.canvas.width / CANVAS_WIDTH
   ctx.drawImage(
     ctx.canvas,
     0,
-    source * FONT_HEIGHT,
-    CANVAS_WIDTH,
-    count * FONT_HEIGHT,
+    source * FONT_HEIGHT * scale,
+    ctx.canvas.width,
+    count * FONT_HEIGHT * scale,
     0,
     top * FONT_HEIGHT,
     CANVAS_WIDTH,

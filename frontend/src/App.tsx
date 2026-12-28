@@ -35,6 +35,7 @@ import {
   initializeColors,
   resetTerminalState
 } from './terminal/state'
+import { resizeTerminalLayers } from './terminal/resolution'
 import { rebuildSmartMouse } from './terminal/smartMouse'
 import {
   clearScrollback,
@@ -227,6 +228,10 @@ function App() {
           )
             return
           if (layer.getAnimations().length) return
+          if (layer.width !== canvas.current.width) {
+            layer.width = canvas.current.width
+            layer.height = canvas.current.height
+          }
           layer.getContext('2d')?.drawImage(canvas.current, 0, 0)
           layer.animate([{ opacity: 0.24 }, { opacity: 0 }], 140)
         }
@@ -255,8 +260,9 @@ function App() {
         if (!signal.aborted) setConfig(data)
       })
       .catch(() => {})
-    const ctx = canvas.current?.getContext('2d')
-    if (!ctx) {
+    const surface = canvas.current
+    const ctx = surface?.getContext('2d')
+    if (!surface || !ctx) {
       showNotification('초기화 오류', 'Canvas Context2D를 생성할 수 없습니다.')
       return () => controller.abort()
     }
@@ -273,23 +279,56 @@ function App() {
         if (!signal.aborted) redrawTerminal(canvas, box, input)
       })
     }
-    connect()
+    const viewport = surface.closest('.viewport')
     const resize = () => {
-      moveCommandInputPosition(canvas, input)
-      rebuildSmartMouse(box)
+      if (viewport)
+        viewport.classList.toggle(
+          'pan-vertical',
+          viewport.scrollHeight > viewport.clientHeight
+        )
+      if (
+        overlay.current &&
+        resizeTerminalLayers(
+          surface,
+          overlay.current,
+          terminalState.selectedFont
+        )
+      ) {
+        redrawTerminal(canvas, box, input)
+      } else {
+        moveCommandInputPosition(canvas, input)
+        rebuildSmartMouse(box)
+      }
     }
+    resize()
+    connect()
     const observer =
       typeof ResizeObserver !== 'undefined'
         ? new ResizeObserver(resize)
         : undefined
-    if (canvas.current) observer?.observe(canvas.current)
-    canvas.current?.closest('.viewport')?.addEventListener(
+    observer?.observe(surface)
+    if (viewport) observer?.observe(viewport)
+    const shell = surface.closest('.console-shell')
+    if (shell) observer?.observe(shell)
+    viewport?.addEventListener(
       'scroll',
       () => {
         moveCommandInputPosition(canvas, input)
       },
       { signal }
     )
+    // Some mobile browsers shrink only the visual viewport for the keyboard.
+    const visible = window.visualViewport
+    const fitKeyboard = () => {
+      if (!visible || visible.scale !== 1) return
+      document.documentElement.style.setProperty(
+        '--visible-height',
+        Math.floor(visible.height) + 'px'
+      )
+      moveCommandInputPosition(canvas, input)
+    }
+    fitKeyboard()
+    visible?.addEventListener('resize', fitKeyboard, { signal })
     window.addEventListener('resize', resize, { signal })
     window.addEventListener('beforeunload', disconnectSocket, { signal })
     document.addEventListener(
@@ -306,6 +345,7 @@ function App() {
     return () => {
       controller.abort()
       observer?.disconnect()
+      document.documentElement.style.removeProperty('--visible-height')
       setupTerminalInputOverlay(null)
       disconnectSocket()
       terminalState.ctx2d = null
@@ -427,7 +467,7 @@ function App() {
   }
 
   return (
-    <main data-zoom={zoom} data-auto-hide={autoHide}>
+    <main data-zoom={zoom} data-auto-hide={autoHide} data-keys={keys}>
       <section className="console-shell" aria-label="터미널">
         <div className="communication-screen">
           <Navigation
@@ -541,7 +581,6 @@ function App() {
         />
         {keys && <KeyBar ctrl={ctrl} press={press} />}
       </section>
-      <div ref={box} className="smart-mouse-box" />
       <TerminalInput
         commandRef={input}
         disabled={!online || state.isActive || intro === 'about'}

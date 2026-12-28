@@ -259,8 +259,13 @@ export default function Navigation(props: Props) {
         <div
           key={group.label}
           className="menu-group"
-          onMouseEnter={() => {
-            if (column >= 0 && column !== index) open(index)
+          onPointerEnter={(event) => {
+            if (
+              event.pointerType === 'mouse' &&
+              column >= 0 &&
+              column !== index
+            )
+              open(index)
           }}
         >
           <button
@@ -293,7 +298,9 @@ export default function Navigation(props: Props) {
                     aria-checked={item.checked}
                     className={i === row ? 'chosen' : ''}
                     tabIndex={i === row ? 0 : -1}
-                    onMouseEnter={() => setRow(i)}
+                    onPointerMove={(event) => {
+                      if (event.pointerType === 'mouse' && row !== i) setRow(i)
+                    }}
                     onClick={() => choose(item)}
                   >
                     <span>{item.name}</span>

@@ -85,3 +85,13 @@ test('matches the separate horizontal and vertical scales of a DOS display', () 
   expect(handleMouseMove(2, 13, terminal, box)).toBe(true)
   expect(handleMouseMove(2, 25, terminal, box)).toBe(false)
 })
+
+test('a scrolled and zoomed canvas keeps the link outline in local coordinates', () => {
+  terminal.current.getBoundingClientRect = () =>
+    ({ left: -250, top: -10, width: 1280, height: 1056 }) as DOMRect
+  output('\r\n1. 아주 긴 게시판 메뉴입니다')
+  rebuildSmartMouse(box)
+  expect(handleMouseMove(10, 35, terminal, box)).toBe(true)
+  expect(box.current.style.left).toBe('-2px')
+  expect(box.current.style.top).toBe('30px')
+})

@@ -1,4 +1,6 @@
 import {
+  CANVAS_WIDTH,
+  CANVAS_HEIGHT,
   FONT_HEIGHT,
   FONT_WIDTH,
   SCREEN_HEIGHT,
@@ -58,7 +60,7 @@ export const renderTerminalInputOverlay = (): void => {
   const ctx = overlayCanvas.getContext('2d')
   if (!ctx) return
 
-  ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height)
+  ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
   if (getScrollOffset() > 0) return
 
   const position = { ...terminalState.cursor }

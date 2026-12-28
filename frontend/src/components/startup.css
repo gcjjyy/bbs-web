@@ -1,157 +1,201 @@
-/* One em in the 640-pixel artwork is one 16 × 16 Hangul cell. */
 button.iyagi-startup {
   all: unset;
   position: absolute;
   inset: 0;
   z-index: 20;
-  display: block;
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: auto 1fr;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  container-type: inline-size;
-  color: #fff;
-  background: #00a;
+  container-type: size;
+  color: var(--bright);
+  background: var(--navy);
   font-family: IyagiGGC, NeoDunggeunmo, monospace;
   line-height: 1;
-  text-align: left;
-  cursor: pointer;
+  text-align: center;
   white-space: nowrap;
   user-select: none;
 }
 .iyagi-startup:focus-visible {
-  outline: 1px dotted #fff;
+  outline: 1px dotted var(--bright);
   outline-offset: -2px;
 }
-.iyagi-office,
-.iyagi-dial {
-  position: absolute;
-  display: block;
-  width: 100%;
-  left: 0;
-  font-size: 2.5cqw;
-}
 .iyagi-office {
-  top: 0;
-  height: 21.75em;
-  background: url('/iyagi-office.svg') center / 100% 100% no-repeat;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 640 / 348;
+  display: grid;
+  align-items: center;
+}
+.iyagi-office::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/iyagi-office.svg') center / contain no-repeat;
   image-rendering: pixelated;
+  /* Map the SVG's 255 / 170 / 85 palette to VGA's 252 / 168 / 84. */
+  filter: brightness(98.824%);
 }
 .iyagi-card {
-  position: absolute;
-  left: 10em;
-  top: 7em;
+  position: relative;
+  display: grid;
+  grid-template-columns: 11.5fr 7.5fr;
+  grid-template-rows: 1.5em 3em 1.75em 2.125em 1.5em;
+  place-items: center;
+  box-sizing: border-box;
+  /* Keep the left edge beside the CRT as the type grows on small screens. */
+  font-size: clamp(2.5cqw, 12px, 3.375cqw);
   width: 20em;
-  height: 10.5em;
-  color: #fff;
-  text-align: center;
-  background: #aaa;
-  box-shadow:
-    inset 0.125em 0.0625em #fff,
-    inset -0.125em -0.125em #555;
+  margin: 4.375cqw 0 0 25%;
+  padding: 0.375em 0.5em 1.125em;
+  background: var(--silver);
+  border: calc(2 * var(--edge)) solid;
+  border-color: var(--bright) var(--shadow) var(--shadow) var(--bright);
+  box-shadow: 0.1875em 0.1875em #000;
 }
 .iyagi-card::before {
   content: '';
   position: absolute;
-  inset: 0.25em 0.375em 0.75em;
-  box-shadow:
-    inset 0.125em 0.0625em #000,
-    inset -0.125em -0.0625em #fff;
-}
-.iyagi-card > span {
-  display: block;
-  position: absolute;
+  inset: 0.375em 0.5em 0.625em;
+  border: var(--edge) solid;
+  border-color: var(--inset);
 }
 .iyagi-title {
-  inset: 0.375em 0.5em auto;
-  height: 1em;
-  background: #0aa;
-  box-shadow:
-    0 0 0 0.0625em #555,
-    inset 0.0625em 0.0625em #fff,
-    inset -0.0625em 0 #555;
+  grid-column: 1 / -1;
+  width: 100%;
+  line-height: 1.5;
+  background: var(--cyan);
+  box-shadow: inset 0 calc(-1 * var(--edge)) var(--shadow);
 }
 .iyagi-edition,
-.iyagi-company {
-  left: 2em;
-  height: 1em;
-  box-shadow:
-    0 0 0 0.0625em #fff,
-    -0.0625em -0.0625em 0 0.0625em #000,
-    0.0625em 0.0625em 0 0.0625em #fff;
+.iyagi-company,
+.iyagi-wordmark {
+  line-height: 1.375;
+  border: var(--edge) solid;
+  border-color: var(--inset);
+  box-shadow: inset 0 0 0 var(--edge) var(--bright);
 }
 .iyagi-edition {
-  top: 2.5em;
   width: 10.5em;
-  color: #ff5;
-  background: #0a0;
+  color: var(--yellow);
+  background: #00a800;
 }
 .iyagi-company {
-  top: 4.25em;
   width: 9.5em;
-  background: #a00;
+  background: #a80000;
 }
 .iyagi-museum {
-  left: 13em;
-  width: 6em;
-  top: 2.125em;
+  grid-column: 2;
+  grid-row: 2 / 4;
+  padding-top: 0.5625em;
 }
 .iyagi-museum img {
   display: block;
-  width: 2.5em;
-  height: 2.5em;
-  margin: 0 auto 0.3125em;
+  width: 2.75em;
+  height: 2.75em;
+  margin: 0 auto 0.25em;
 }
 .iyagi-wordmark {
   display: block;
-  font-size: 0.75em;
-  line-height: 1.25;
+  padding: 0.0625em 0.25em;
+  font-size: 0.875em;
   background: #000;
-  box-shadow:
-    -0.0833em -0.0833em #555,
-    0.0833em 0.0833em #fff;
-  color: #fff;
+  box-shadow: none;
 }
 .iyagi-wordmark span {
-  color: #ff5;
+  color: var(--yellow);
 }
 .iyagi-wordmark span:nth-child(2) {
-  color: #f55;
+  color: #fc5454;
 }
 .iyagi-wordmark span:nth-child(3) {
-  color: #5ff;
+  color: #54fcfc;
 }
 .iyagi-wordmark span:nth-child(4) {
-  color: #5f5;
+  color: #54fc54;
 }
 .iyagi-motto {
-  top: 6.625em;
-  width: 100%;
+  text-shadow: var(--edge) var(--edge) var(--shadow);
+}
+.iyagi-motto,
+.iyagi-wish {
+  grid-column: 1 / -1;
+  align-self: end;
 }
 .iyagi-wish {
-  top: 7.875em;
-  left: 3em;
   width: 14em;
   color: #000;
-  padding-bottom: 0.125em;
-  box-shadow:
-    0 0.0625em #fff,
-    0 0.125em #555,
-    0 0.25em #fff,
-    0 0.3125em #555;
+  padding-bottom: 0.1875em;
+  border-bottom: var(--edge) solid var(--bright);
+  box-shadow: 0 var(--edge) var(--shadow);
 }
 .iyagi-dial {
-  top: 22em;
-  bottom: 0.5em;
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: auto 1fr auto;
+  align-items: center;
+  padding: 0.625em 1em;
+  font-size: clamp(max(2.5cqw, 13px), 2.75cqh, 4cqw);
+  line-height: 1.375;
 }
-.iyagi-dial > span {
+.iyagi-response {
+  text-align: left;
+}
+.iyagi-response > span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.iyagi-prompt {
+  color: var(--yellow);
+}
+.iyagi-prompt::before,
+.iyagi-prompt::after {
+  content: '◆';
+  color: #54fcfc;
+  margin: 0 1em;
+}
 .iyagi-hints {
-  position: absolute;
-  bottom: 0;
-  width: 100%;
-  text-align: center;
-  color: #ff5;
+  display: flex;
+  justify-content: center;
+  gap: 3em;
+  padding-top: 0.5em;
+  border-top: var(--edge) solid #5454fc;
+}
+.iyagi-hints kbd {
+  font: inherit;
+  padding: 0;
+  border-radius: 0;
+  background: var(--navy);
+  color: var(--yellow);
+}
+@container (aspect-ratio > 6 / 5) {
+  .iyagi-dial {
+    padding-block: 0.25em;
+    line-height: 1.125;
+    font-size: clamp(2.5cqw, 12px, 4.5cqh);
+  }
+  .iyagi-hints {
+    padding-top: 0.25em;
+  }
+}
+/* A fixed zoom can make the canvas much taller than the phone is wide. */
+@container (aspect-ratio < 7 / 10) {
+  .iyagi-office {
+    aspect-ratio: auto;
+    padding-top: 54.375cqw;
+  }
+  .iyagi-office::before {
+    background-position: top;
+  }
+  .iyagi-card {
+    margin: clamp(-6cqw, 25cqh - 40cqw, 20cqw) auto 0;
+    font-size: 4.375cqw;
+  }
+  .iyagi-dial {
+    grid-template-rows: auto auto auto;
+    font-size: 4.5cqw;
+  }
 }

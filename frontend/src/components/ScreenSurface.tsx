@@ -71,9 +71,18 @@ export default function ScreenSurface({
   useEffect(() => {
     const el = canvas.current
     if (!el) return
+    const viewport = el.closest('.viewport')
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey || !event.deltaY) return
       const up = event.deltaY < 0
+      if (
+        viewport &&
+        (up
+          ? viewport.scrollTop > 0
+          : viewport.scrollTop + viewport.clientHeight <
+            viewport.scrollHeight - 1)
+      )
+        return
       if (up ? getScrollOffset() >= getScrollbackLength() : !getScrollOffset())
         return
       event.preventDefault()
@@ -104,6 +113,7 @@ export default function ScreenSurface({
       return
     }
     if (e.pointerType === 'touch') {
+      if (e.currentTarget.closest('.pan-vertical')) return
       const delta = e.clientY - active.y
       const lines = Math.trunc(delta / 12)
       if (lines) {
@@ -164,6 +174,7 @@ export default function ScreenSurface({
             aria-hidden="true"
           />
           {selection && highlight(selection)}
+          <div ref={box} className="smart-mouse-box" />
         </div>
       </div>
     </>
