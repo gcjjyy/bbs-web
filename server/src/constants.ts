@@ -5,6 +5,10 @@ import { envString, envInt } from './env'
 export const BBS_ADDR = envString('BBS_ADDR', 'bbsweb.oscc.kr')
 export const BBS_PORT = envInt('BBS_PORT', 9000)
 
+const connectTimeout = envInt('BBS_CONNECT_TIMEOUT_MS', 10000)
+export const BBS_CONNECT_TIMEOUT_MS =
+  connectTimeout > 0 && connectTimeout <= 2147483647 ? connectTimeout : 10000
+
 // Server configuration (override with SERVER_PORT/SERVER_HOST env vars)
 export const SERVER_PORT = envInt('SERVER_PORT', 8199)
 export const SERVER_HOST = envString('SERVER_HOST', '0.0.0.0')
@@ -26,17 +30,15 @@ export const TERMINAL_ROWS = 33
 // Format: { from: [hi, lo], escCode: 'XXX' } -> becomes ESC[=XXXB
 export const EUC_KR_BLOCK_REPLACEMENTS: BlockReplacement[] = [
   // 0xADFC -> Full Block (fills entire 16x16 cell)
-  { from: [0xAD, 0xFC], escCode: '901' },
+  { from: [0xad, 0xfc], escCode: '901' },
   // 0xADFD -> Lower Half Block
-  { from: [0xAD, 0xFD], escCode: '903' },
+  { from: [0xad, 0xfd], escCode: '903' },
   // 0xAEA2 -> Upper Half Block
-  { from: [0xAE, 0xA2], escCode: '902' }
+  { from: [0xae, 0xa2], escCode: '902' }
 ]
 
-// ZMODEM detection patterns (for browser pass-through mode)
-export const RZ_DETECT_PATTERN = /B00000000000000/
-export const SZ_DETECT_PATTERN = /B0100/
-export const ZMODEM_PROTOCOL_PROMPT = /송신 프로토콜\(1:Xmodem, 2:Ymodem, 3:Zmodem\):/
+export const ZMODEM_PROTOCOL_PROMPT =
+  '송신 프로토콜(1:Xmodem, 2:Ymodem, 3:Zmodem):'
 
 // ZMODEM chunk size for progress updates (8KB chunks for smooth progress)
 export const ZMODEM_CHUNK_SIZE = 8 * 1024
