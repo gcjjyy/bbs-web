@@ -3,9 +3,24 @@
  */
 
 import {
-  ZRQINIT, ZRINIT, ZSINIT, ZACK, ZFILE, ZNAK, ZFIN, ZRPOS, ZDATA, ZEOF,
-  ZCRCE, ZCRCG, ZCRCQ, ZCRCW,
-  CANFDX, CANOVIO, CANFC32
+  ZRQINIT,
+  ZRINIT,
+  ZSINIT,
+  ZACK,
+  ZFILE,
+  ZNAK,
+  ZFIN,
+  ZRPOS,
+  ZDATA,
+  ZEOF,
+  ZCRCQ,
+  ZCRCW,
+  CANFDX,
+  CANOVIO,
+  CANFC32,
+  ZCAN,
+  ZABORT,
+  ZFERR
 } from './constants'
 import { encodeHexHeader } from './encode'
 import { ZmodemParser, type ZmodemHeader, type ZmodemData } from './decode'
@@ -14,10 +29,9 @@ import { ZmodemParser, type ZmodemHeader, type ZmodemData } from './decode'
 enum ReceiveState {
   IDLE,
   WAIT_ZFILE,
-  WAIT_ZSINIT_DATA,  // Waiting for ZSINIT attention string
+  WAIT_ZSINIT_DATA, // Waiting for ZSINIT attention string
   WAIT_ZDATA,
   RECEIVING_DATA,
-  WAIT_ZEOF,
   COMPLETE
 }
 
@@ -26,6 +40,7 @@ export interface FileInfo {
   size: number
   mtime?: number
   mode?: number
+  crcWarning?: boolean
 }
 
 export interface ReceiveCallbacks {
@@ -36,19 +51,19 @@ export interface ReceiveCallbacks {
   // contiguous copy in memory (pass them straight to `new Blob(chunks)`)
   onFileComplete?: (info: FileInfo, chunks: Uint8Array[]) => void
   onSessionComplete?: () => void
-  onError?: (error: string) => void
+  onError?: (error: string, peer?: boolean) => void
 }
 
 export class ZmodemReceiver {
   private state: ReceiveState = ReceiveState.IDLE
   private parser: ZmodemParser
   private callbacks: ReceiveCallbacks
-  private useCrc32: boolean = true
+  private sizeKnown = false
+  private retries = 0
   private fileInfo: FileInfo | null = null
-  private fileDataChunks: Uint8Array[] = []  // Use chunks to support large files (>128MB)
+  private fileDataChunks: Uint8Array[] = [] // Use chunks to support large files (>128MB)
   private bytesReceived: number = 0
   private lastPosition: number = 0
-  private debug: boolean = false
 
   constructor(callbacks: ReceiveCallbacks) {
     this.callbacks = callbacks
@@ -60,19 +75,9 @@ export class ZmodemReceiver {
   }
 
   /**
-   * Log debug message
-   */
-  private log(msg: string): void {
-    if (this.debug) {
-      console.log(`[RZ] ${msg}`)
-    }
-  }
-
-  /**
    * Start receiving - send ZRINIT
    */
   start(): void {
-    this.log('Starting receive session')
     this.state = ReceiveState.WAIT_ZFILE
     this.sendZRINIT()
   }
@@ -81,23 +86,14 @@ export class ZmodemReceiver {
    * Process incoming data from sender
    */
   processData(data: Uint8Array): void {
-    this.log(`Received ${data.length} bytes, state=${ReceiveState[this.state]}`)
-
-    // Log hex dump
-    if (this.debug) {
-      const hex = Array.from(data.slice(0, 64))
-        .map(b => b.toString(16).padStart(2, '0'))
-        .join(' ')
-      this.log(`Data: ${hex}${data.length > 64 ? '...' : ''}`)
-    }
-
     this.parser.parse(data)
 
     // Report partial progress during data reception
     // This provides smoother progress updates, especially over slow networks
     // where multiple subpackets may arrive bundled together
     if (this.state === ReceiveState.RECEIVING_DATA && this.fileInfo) {
-      const partialBytes = this.bytesReceived + this.parser.getDataBufferLength()
+      const partialBytes =
+        this.bytesReceived + this.parser.getDataBufferLength()
       this.callbacks.onProgress?.(partialBytes, this.fileInfo.size)
     }
   }
@@ -107,11 +103,10 @@ export class ZmodemReceiver {
    */
   private sendZRINIT(): void {
     // Build flags: support full duplex, overlap I/O, and CRC32
-    const flags = new Uint8Array([CANFDX | CANOVIO | CANFC32, 0, 0, 0])
+    const flags = CANFDX | CANOVIO | CANFC32
 
-    // Use hex header for ZRINIT
-    const header = encodeHexHeader(ZRINIT, flags[0])
-    this.log(`Sending ZRINIT: ${this.hexDump(header)}`)
+    // ZF0 occupies the high byte of the little-endian position field.
+    const header = encodeHexHeader(ZRINIT, flags << 24)
     this.callbacks.onSend(header)
   }
 
@@ -120,7 +115,6 @@ export class ZmodemReceiver {
    */
   private sendZRPOS(position: number): void {
     const header = encodeHexHeader(ZRPOS, position)
-    this.log(`Sending ZRPOS at position ${position}: ${this.hexDump(header)}`)
     this.callbacks.onSend(header)
   }
 
@@ -129,7 +123,6 @@ export class ZmodemReceiver {
    */
   private sendZACK(position: number): void {
     const header = encodeHexHeader(ZACK, position)
-    this.log(`Sending ZACK at position ${position}`)
     this.callbacks.onSend(header)
   }
 
@@ -138,22 +131,20 @@ export class ZmodemReceiver {
    */
   private sendZFIN(): void {
     const header = encodeHexHeader(ZFIN, 0)
-    this.log('Sending ZFIN')
     this.callbacks.onSend(header)
-
-    // Send OO
-    const oo = new Uint8Array([0x4f, 0x4f]) // 'OO'
-    this.callbacks.onSend(oo)
   }
 
   /**
    * Handle received header
    */
   private handleHeader(header: ZmodemHeader): void {
-    this.log(`Received header: ${header.typeName} position=${header.position} crcOk=${header.crcOk}`)
+    if (
+      this.state === ReceiveState.IDLE ||
+      this.state === ReceiveState.COMPLETE
+    )
+      return
 
     if (!header.crcOk) {
-      this.log('CRC error in header, sending ZNAK')
       // Send ZNAK
       const znak = encodeHexHeader(ZNAK, this.lastPosition)
       this.callbacks.onSend(znak)
@@ -163,22 +154,19 @@ export class ZmodemReceiver {
     switch (header.type) {
       case ZRQINIT:
         // Sender requesting init, send ZRINIT
-        this.log('Got ZRQINIT, sending ZRINIT')
         this.sendZRINIT()
         break
 
       case ZSINIT:
         // Sender init - need to read attention string first before ACK
         // ZSINIT always uses hex header, so attention string uses CRC16
-        this.log('Got ZSINIT, switching to data mode for attention string')
         this.state = ReceiveState.WAIT_ZSINIT_DATA
-        this.parser.startDataMode(false)  // CRC16 for hex header data
+        this.parser.startDataMode(false) // CRC16 for hex header data
         break
 
       case ZFILE:
         // File header - need to receive subpacket with file info
         // Use CRC mode from header type (ZBIN=CRC16, ZBIN32=CRC32)
-        this.log('Got ZFILE, switching to data mode for file info')
         this.state = ReceiveState.WAIT_ZDATA
         this.parser.startDataMode(this.parser.getUseCrc32())
         break
@@ -186,8 +174,14 @@ export class ZmodemReceiver {
       case ZDATA:
         // Data follows
         // Use CRC mode from header type (ZBIN=CRC16, ZBIN32=CRC32)
-        this.log(`Got ZDATA at position ${header.position}`)
-        if (this.state === ReceiveState.WAIT_ZDATA || this.state === ReceiveState.RECEIVING_DATA) {
+        if (
+          this.state === ReceiveState.WAIT_ZDATA ||
+          this.state === ReceiveState.RECEIVING_DATA
+        ) {
+          if (!this.fileInfo || header.position !== this.bytesReceived) {
+            this.requestRetry()
+            return
+          }
           this.lastPosition = header.position
           this.state = ReceiveState.RECEIVING_DATA
           this.parser.startDataMode(this.parser.getUseCrc32())
@@ -195,22 +189,34 @@ export class ZmodemReceiver {
         break
 
       case ZEOF:
-        // End of file
-        this.log(`Got ZEOF, file complete at ${header.position} bytes`)
+        if (
+          !this.fileInfo ||
+          header.position !== this.bytesReceived ||
+          (this.sizeKnown && this.fileInfo.size !== this.bytesReceived)
+        ) {
+          this.requestRetry()
+          return
+        }
         this.handleFileComplete()
         this.sendZRINIT() // Ready for next file
         break
 
+      case ZABORT:
+      case ZCAN:
+      case ZFERR:
+        this.handleCancel()
+        return
+
       case ZFIN:
+        if (this.fileInfo) {
+          this.fail('파일 수신이 끝나기 전에 전송이 종료되었습니다.', true)
+          return
+        }
         // Session complete
-        this.log('Got ZFIN, session complete')
         this.sendZFIN()
         this.state = ReceiveState.COMPLETE
         this.callbacks.onSessionComplete?.()
         break
-
-      default:
-        this.log(`Unhandled header type: ${header.typeName}`)
     }
   }
 
@@ -218,34 +224,30 @@ export class ZmodemReceiver {
    * Handle received data subpacket
    */
   private handleData(data: ZmodemData): void {
-    this.log(`Received data subpacket: ${data.data.length} bytes, frameEnd=${this.frameEndName(data.frameEnd)}, crcOk=${data.crcOk}`)
-
     if (!data.crcOk) {
       // Some legacy BBS ZMODEM senders disagree with our browser-side
       // subpacket CRC check and cancel after a hard ZNAK. Keep the CRC result
       // diagnostic here, but continue with the parsed payload.
-      this.log('CRC mismatch in data subpacket, accepting payload')
+      if (this.fileInfo) this.fileInfo.crcWarning = true
     }
 
     if (this.state === ReceiveState.WAIT_ZSINIT_DATA) {
       // Attention string from ZSINIT - just acknowledge and continue
-      this.log(`Got ZSINIT attention string: ${data.data.length} bytes`)
 
       if (data.frameEnd === ZCRCW) {
         // Reset parser and send ZACK
         this.parser.reset()
         this.state = ReceiveState.WAIT_ZFILE
-        this.sendZACK(1)  // lrzsz sends ZACK with position 1
+        this.sendZACK(1) // lrzsz sends ZACK with position 1
       } else {
         // Unexpected frame end, send ZNAK
-        this.log(`Unexpected frame end in ZSINIT: ${this.frameEndName(data.frameEnd)}`)
         const znak = encodeHexHeader(ZNAK, 0)
         this.callbacks.onSend(znak)
         this.parser.reset()
       }
     } else if (this.state === ReceiveState.WAIT_ZDATA && !this.fileInfo) {
       // This is file info from ZFILE
-      this.parseFileInfo(data.data)
+      this.parseFileInfo(data.data, !data.crcOk)
       this.state = ReceiveState.WAIT_ZDATA
 
       // Reset parser to wait for ZDATA header
@@ -254,45 +256,29 @@ export class ZmodemReceiver {
       // Request data from position 0
       this.sendZRPOS(0)
     } else if (this.state === ReceiveState.WAIT_ZDATA && this.fileInfo) {
-      // Duplicate file info (sender retrying), just reset parser and ignore
-      this.log('Ignoring duplicate file info')
+      // The sender may have missed the position acknowledgement.
       this.parser.reset()
+      this.sendZRPOS(this.bytesReceived)
     } else if (this.state === ReceiveState.RECEIVING_DATA) {
-      // Actual file data - store as chunks to support large files
-      // Copy the data to avoid reference issues
-      const chunk = new Uint8Array(data.data.length)
-      chunk.set(data.data)
-      this.fileDataChunks.push(chunk)
+      if (
+        this.sizeKnown &&
+        this.fileInfo &&
+        this.bytesReceived + data.data.length > this.fileInfo.size
+      ) {
+        this.fail('수신한 데이터가 파일 크기를 초과했습니다.')
+        return
+      }
+      // ZmodemParser transfers ownership of a fresh Uint8Array.
+      this.fileDataChunks.push(data.data)
+      if (data.data.length > 0) this.retries = 0
       this.bytesReceived += data.data.length
       this.lastPosition = this.bytesReceived
 
       this.callbacks.onProgress?.(this.bytesReceived, this.fileInfo?.size || 0)
 
-      // Handle frame end
-      switch (data.frameEnd) {
-        case ZCRCE:
-          // End of frame, wait for next header
-          this.log('ZCRCE - waiting for next header')
-          this.parser.reset()
-          break
-
-        case ZCRCG:
-          // More data follows immediately
-          this.log('ZCRCG - more data follows')
-          break
-
-        case ZCRCQ:
-          // More data follows, ACK expected
-          this.log('ZCRCQ - sending ACK')
-          this.sendZACK(this.lastPosition)
-          break
-
-        case ZCRCW:
-          // End of frame, ACK expected
-          this.log('ZCRCW - sending ACK')
-          this.sendZACK(this.lastPosition)
-          this.parser.reset()
-          break
+      // The parser has already selected header or data mode for the next packet.
+      if (data.frameEnd === ZCRCQ || data.frameEnd === ZCRCW) {
+        this.sendZACK(this.lastPosition)
       }
     }
   }
@@ -301,7 +287,7 @@ export class ZmodemReceiver {
    * Parse file info from ZFILE subpacket
    * Format: filename\0size mtime mode ...\0
    */
-  private parseFileInfo(data: Uint8Array): void {
+  private parseFileInfo(data: Uint8Array, crcWarning: boolean): void {
     // Find null terminator to split filename and metadata
     let nullIndex = data.indexOf(0)
     if (nullIndex === -1) nullIndex = data.length
@@ -318,6 +304,7 @@ export class ZmodemReceiver {
     }
     if (!name) name = 'unknown'
 
+    this.sizeKnown = false
     let size = 0
     let mtime = 0
     let mode = 0
@@ -327,17 +314,20 @@ export class ZmodemReceiver {
       const metaBytes = data.slice(nullIndex + 1)
       const metaStr = new TextDecoder('latin1').decode(metaBytes)
       const meta = metaStr.trim().split(/\s+/)
-      size = parseInt(meta[0], 10) || 0
-      mtime = parseInt(meta[1], 8) || 0  // Octal
-      mode = parseInt(meta[2], 8) || 0   // Octal
+      const declaredSize = parseInt(meta[0], 10)
+      this.sizeKnown = Number.isSafeInteger(declaredSize) && declaredSize >= 0
+      if (this.sizeKnown) size = declaredSize
+      mtime = parseInt(meta[1], 8) || 0 // Octal
+      mode = parseInt(meta[2], 8) || 0 // Octal
     }
 
     this.fileInfo = { name, size, mtime, mode }
+    if (crcWarning) this.fileInfo.crcWarning = true
+    this.retries = 0
     this.fileDataChunks = []
     this.bytesReceived = 0
     this.lastPosition = 0
 
-    this.log(`File info: name=${name}, size=${size}, mtime=${mtime}, mode=${mode.toString(8)}`)
     this.callbacks.onFileStart?.(this.fileInfo)
   }
 
@@ -346,7 +336,6 @@ export class ZmodemReceiver {
    */
   private handleFileComplete(): void {
     if (this.fileInfo) {
-      this.log(`File complete: ${this.fileInfo.name}, ${this.bytesReceived} bytes`)
       this.callbacks.onFileComplete?.(this.fileInfo, this.fileDataChunks)
     }
 
@@ -360,30 +349,24 @@ export class ZmodemReceiver {
    * Handle cancel
    */
   private handleCancel(): void {
-    this.log('Transfer cancelled')
-    this.callbacks.onError?.('Transfer cancelled by sender')
-    this.state = ReceiveState.IDLE
+    this.fail('상대방이 다운로드를 취소했습니다.', true)
   }
 
-  /**
-   * Get frame end name for debugging
-   */
-  private frameEndName(fe: number): string {
-    switch (fe) {
-      case ZCRCE: return 'ZCRCE'
-      case ZCRCG: return 'ZCRCG'
-      case ZCRCQ: return 'ZCRCQ'
-      case ZCRCW: return 'ZCRCW'
-      default: return `UNKNOWN(${fe})`
+  private requestRetry(): void {
+    if (!this.fileInfo || ++this.retries > 3) {
+      this.fail('수신한 파일 크기 또는 위치가 일치하지 않습니다.')
+      return
     }
+    this.parser.reset()
+    this.state = ReceiveState.WAIT_ZDATA
+    this.sendZRPOS(this.bytesReceived)
   }
 
-  /**
-   * Hex dump for debugging
-   */
-  private hexDump(data: Uint8Array): string {
-    return Array.from(data)
-      .map(b => b.toString(16).padStart(2, '0'))
-      .join(' ')
+  private fail(message: string, peer = false): void {
+    this.state = ReceiveState.IDLE
+    this.fileDataChunks = []
+    this.fileInfo = null
+    this.parser.reset()
+    this.callbacks.onError?.(message, peer)
   }
 }

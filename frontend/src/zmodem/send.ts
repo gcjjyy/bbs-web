@@ -1,12 +1,22 @@
-/**
- * ZMODEM Send Implementation
- */
-
 import {
-  ZRQINIT, ZRINIT, ZACK, ZFILE, ZSKIP, ZNAK, ZFIN, ZRPOS, ZDATA, ZEOF,
-  ZCRCE, ZCRCG, ZCRCW,
+  ZRQINIT,
+  ZRINIT,
+  ZACK,
+  ZFILE,
+  ZSKIP,
+  ZNAK,
+  ZFIN,
+  ZRPOS,
+  ZDATA,
+  ZEOF,
+  ZCRCE,
+  ZCRCG,
+  ZCRCW,
   CANFC32,
-  ZF0
+  ZF0,
+  ZABORT,
+  ZCAN,
+  ZFERR
 } from './constants'
 import {
   encodeHexHeader,
@@ -15,311 +25,241 @@ import {
   encodeDataSubpacket16,
   encodeDataSubpacket32
 } from './encode'
-import { ZmodemParser, type ZmodemHeader, type ZmodemData } from './decode'
+import { ZmodemParser, type ZmodemHeader } from './decode'
 
-// Send states
 enum SendState {
   IDLE,
-  WAIT_ZRINIT,      // Waiting for receiver's ZRINIT
-  WAIT_ZRPOS,       // Waiting for ZRPOS after ZFILE
-  SENDING_DATA,     // Sending file data
-  WAIT_ZFIN_ACK,    // Waiting for final ZFIN ack
-  COMPLETE
+  WAIT_ZRINIT,
+  WAIT_ZRPOS,
+  SENDING_DATA,
+  WAIT_EOF_ACK,
+  WAIT_ZFIN_ACK
 }
 
 export interface FileToSend {
   name: string
-  encodedName?: Uint8Array  // EUC-KR encoded filename from server
-  data: Uint8Array
+  encodedName?: Uint8Array
+  data: Blob | Uint8Array
   mtime?: number
   mode?: number
 }
 
 export interface SendCallbacks {
   onSend: (data: Uint8Array) => void
+  // Resolve when the bridge can accept the next batch.
+  onSendBatch?: (data: Uint8Array) => Promise<void>
   onProgress?: (sent: number, total: number) => void
   onFileComplete?: (name: string) => void
+  onFileSkipped?: (name: string) => void
   onSessionComplete?: () => void
-  onError?: (error: string) => void
+  onError?: (error: string, peer?: boolean) => void
 }
 
-// Subpacket size (8KB is common for ZMODEM)
 const SUBPACKET_SIZE = 8192
-
-// Progress update interval (bytes)
-const PROGRESS_UPDATE_INTERVAL = 1024 * 1024  // 1MB
+// Even if every byte is escaped the entire batch fits in 64 KiB.
+const BATCH_SIZE = 3 * SUBPACKET_SIZE
+const fileSize = ({ data }: FileToSend) =>
+  data instanceof Uint8Array ? data.length : data.size
 
 export class ZmodemSender {
-  private state: SendState = SendState.IDLE
-  private parser: ZmodemParser
-  private callbacks: SendCallbacks
+  private state = SendState.IDLE
   private files: FileToSend[] = []
-  private currentFileIndex: number = 0
-  private currentPosition: number = 0
-  private useCrc32: boolean = true
-  private debug: boolean = false
-  private receiverFlags: number = 0
+  private fileIndex = 0
+  private generation = 0
+  private useCrc32 = false
+  private parser = new ZmodemParser({
+    onHeader: (header) => this.handleHeader(header),
+    onCancel: () => this.fail('상대방이 업로드를 취소했습니다.', true)
+  })
 
-  constructor(callbacks: SendCallbacks) {
-    this.callbacks = callbacks
-    this.parser = new ZmodemParser({
-      onHeader: this.handleHeader.bind(this),
-      onData: this.handleData.bind(this),
-      onCancel: this.handleCancel.bind(this)
-    })
-  }
+  constructor(private callbacks: SendCallbacks) {}
 
-  setDebug(enabled: boolean): void {
-    this.debug = enabled
-  }
-
-  private log(msg: string): void {
-    if (this.debug) {
-      console.log(`[SZ] ${msg}`)
+  start(files: FileToSend[], initialHeader?: Uint8Array): void {
+    this.cancel()
+    if (files.some((file) => fileSize(file) > 0xffffffff)) {
+      this.callbacks.onError?.('4GB 이상의 파일은 전송할 수 없습니다.')
+      return
     }
+    this.files = files
+    this.fileIndex = 0
+    this.state = SendState.WAIT_ZRINIT
+    if (initialHeader) this.processData(initialHeader)
+    else this.callbacks.onSend(encodeHexHeader(ZRQINIT, 0))
   }
 
-  start(files: FileToSend[]): void {
-    this.files = files
-    this.currentFileIndex = 0
-    this.currentPosition = 0
-    this.state = SendState.WAIT_ZRINIT
-
-    this.log(`Starting send session with ${files.length} file(s)`)
-    this.sendZRQINIT()
+  cancel(): void {
+    // Invalidate pending File.slice reads and socket acknowledgements.
+    this.generation++
+    this.state = SendState.IDLE
+    this.files = []
+    this.parser.reset()
   }
 
   processData(data: Uint8Array): void {
-    this.log(`Received ${data.length} bytes, state=${SendState[this.state]}`)
-    this.parser.parse(data)
+    if (this.state !== SendState.IDLE) this.parser.parse(data)
   }
 
-  private sendZRQINIT(): void {
-    const header = encodeHexHeader(ZRQINIT, 0)
-    this.log(`Sending ZRQINIT`)
-    this.callbacks.onSend(header)
+  private fail(message: string, peer = false): void {
+    if (this.state === SendState.IDLE) return
+    this.cancel()
+    this.callbacks.onError?.(message, peer)
   }
 
-  private sendZFILE(): void {
-    const file = this.files[this.currentFileIndex]
+  private sendHeader(type: number, position = 0): void {
+    const encode = this.useCrc32 ? encodeBinaryHeader32 : encodeBinaryHeader16
+    this.callbacks.onSend(encode(type, position))
+  }
+
+  private offerFile(): void {
+    const file = this.files[this.fileIndex]
     if (!file) {
-      this.log('No more files to send')
-      this.sendZFIN()
+      this.state = SendState.WAIT_ZFIN_ACK
+      this.callbacks.onSend(encodeHexHeader(ZFIN))
       return
     }
 
-    this.log(`Sending ZFILE for: ${file.name} (${file.data.length} bytes)`)
-
-    const header = this.useCrc32
-      ? encodeBinaryHeader32(ZFILE, 0)
-      : encodeBinaryHeader16(ZFILE, 0)
-    this.callbacks.onSend(header)
-
-    const mtime = file.mtime || Math.floor(Date.now() / 1000)
-    const mode = file.mode || 0o644
-
-    // Use CP949 encoded filename if available, otherwise use UTF-8
-    const filenameBytes = file.encodedName || new TextEncoder().encode(file.name)
-    const metaInfo = `${file.data.length} ${mtime.toString(8)} ${mode.toString(8)}\0`
-    const metaBytes = new TextEncoder().encode(metaInfo)
-
-    // Combine: filename + null + metadata + null
-    const fileInfoBytes = new Uint8Array(filenameBytes.length + 1 + metaBytes.length)
-    fileInfoBytes.set(filenameBytes, 0)
-    fileInfoBytes[filenameBytes.length] = 0  // null terminator after filename
-    fileInfoBytes.set(metaBytes, filenameBytes.length + 1)
-
-    const dataPacket = this.useCrc32
-      ? encodeDataSubpacket32(fileInfoBytes, ZCRCW)
-      : encodeDataSubpacket16(fileInfoBytes, ZCRCW)
-    this.callbacks.onSend(dataPacket)
+    const encoder = new TextEncoder()
+    const name = file.encodedName ?? encoder.encode(file.name)
+    const mtime = file.mtime ?? Math.floor(Date.now() / 1000)
+    const mode = file.mode ?? 0o644
+    const meta = encoder.encode(
+      `${fileSize(file)} ${mtime.toString(8)} ${mode.toString(8)}\0`
+    )
+    const info = new Uint8Array(name.length + 1 + meta.length)
+    info.set(name)
+    info.set(meta, name.length + 1)
 
     this.state = SendState.WAIT_ZRPOS
+    this.sendHeader(ZFILE)
+    const encode = this.useCrc32 ? encodeDataSubpacket32 : encodeDataSubpacket16
+    this.callbacks.onSend(encode(info, ZCRCW))
   }
 
-  private sendZDATA(position: number): void {
-    this.log(`Sending ZDATA at position ${position}`)
-    const header = this.useCrc32
-      ? encodeBinaryHeader32(ZDATA, position)
-      : encodeBinaryHeader16(ZDATA, position)
-    this.callbacks.onSend(header)
-  }
-
-  private sendFileData(): void {
-    const file = this.files[this.currentFileIndex]
-    if (!file) return
-
-    const total = file.data.length
-    let lastProgressUpdate = this.currentPosition
-
-    this.log(`Sending file data from position ${this.currentPosition}`)
-    this.sendZDATA(this.currentPosition)
-
-    // Initial progress update
-    this.callbacks.onProgress?.(this.currentPosition, total)
-
-    // Send data in chunks asynchronously to allow UI updates
-    const sendNextChunk = () => {
-      // Send multiple subpackets per frame for performance
-      const chunksPerFrame = 128  // ~1MB per frame
-      let chunksSent = 0
-
-      while (this.currentPosition < total && chunksSent < chunksPerFrame) {
-        const remaining = total - this.currentPosition
-        const chunkSize = Math.min(SUBPACKET_SIZE, remaining)
-        const chunk = file.data.slice(this.currentPosition, this.currentPosition + chunkSize)
-
-        const isLast = this.currentPosition + chunkSize >= total
-        const frameEnd = isLast ? ZCRCE : ZCRCG
-
-        const packet = this.useCrc32
-          ? encodeDataSubpacket32(chunk, frameEnd)
-          : encodeDataSubpacket16(chunk, frameEnd)
-        this.callbacks.onSend(packet)
-
-        this.currentPosition += chunkSize
-        chunksSent++
-
-        if (isLast) break
-      }
-
-      // Update progress
-      if (this.currentPosition - lastProgressUpdate >= PROGRESS_UPDATE_INTERVAL || this.currentPosition >= total) {
-        this.callbacks.onProgress?.(this.currentPosition, total)
-        lastProgressUpdate = this.currentPosition
-      }
-
-      // Continue or finish
-      if (this.currentPosition < total) {
-        // Use setTimeout to yield to event loop and allow UI updates
-        setTimeout(sendNextChunk, 0)
-      } else {
-        this.sendZEOF()
-      }
+  private async sendFileData(position: number): Promise<void> {
+    const file = this.files[this.fileIndex]
+    const total = fileSize(file)
+    if (position > total || position < 0) {
+      this.fail('상대방이 요청한 전송 위치가 파일 범위를 벗어났습니다.')
+      return
     }
 
-    // Start sending
-    sendNextChunk()
-  }
+    // A new ZRPOS supersedes the in-flight read or write, including after EOF.
+    const generation = ++this.generation
+    this.state = SendState.SENDING_DATA
+    this.sendHeader(ZDATA, position)
+    this.callbacks.onProgress?.(position, total)
+    const encode = this.useCrc32 ? encodeDataSubpacket32 : encodeDataSubpacket16
 
-  private sendZEOF(): void {
-    const file = this.files[this.currentFileIndex]
-    const position = file ? file.data.length : 0
+    try {
+      // Also emit an empty ZCRCE subpacket for a zero-byte file or EOF resume.
+      do {
+        if (generation !== this.generation) return
+        const end = Math.min(total, position + BATCH_SIZE)
+        const slice = file.data.slice(position, end)
+        const bytes =
+          slice instanceof Uint8Array
+            ? slice
+            : new Uint8Array(await slice.arrayBuffer())
+        if (generation !== this.generation) return
+        if (bytes.length !== end - position) throw new Error('Short file read')
 
-    this.log(`Sending ZEOF at position ${position}`)
-    const header = this.useCrc32
-      ? encodeBinaryHeader32(ZEOF, position)
-      : encodeBinaryHeader16(ZEOF, position)
-    this.callbacks.onSend(header)
+        const batch = new Uint8Array(2 * bytes.length + 32)
+        let length = 0
+        for (let offset = 0; ; offset += SUBPACKET_SIZE) {
+          const chunk = bytes.subarray(offset, offset + SUBPACKET_SIZE)
+          const last = offset + chunk.length === bytes.length
+          const packet = encode(chunk, last && end === total ? ZCRCE : ZCRCG)
+          batch.set(packet, length)
+          length += packet.length
+          if (last) break
+        }
 
-    // File complete - notify and move to next file
-    this.callbacks.onFileComplete?.(file?.name || '')
-    this.currentFileIndex++
-    this.currentPosition = 0
+        const packet = batch.subarray(0, length)
+        if (this.callbacks.onSendBatch) await this.callbacks.onSendBatch(packet)
+        else this.callbacks.onSend(packet)
+        if (generation !== this.generation) return
+        position = end
+        this.callbacks.onProgress?.(position, total)
+      } while (position < total)
 
-    this.state = SendState.WAIT_ZRINIT
-  }
-
-  private sendZFIN(): void {
-    this.log('Sending ZFIN')
-    const header = encodeHexHeader(ZFIN, 0)
-    this.callbacks.onSend(header)
-    this.state = SendState.WAIT_ZFIN_ACK
+      if (generation !== this.generation) return
+      this.state = SendState.WAIT_EOF_ACK
+      this.sendHeader(ZEOF, total)
+    } catch {
+      if (generation === this.generation) {
+        this.fail('파일을 읽거나 전송하지 못했습니다. 연결을 확인해 주세요.')
+      }
+    }
   }
 
   private handleHeader(header: ZmodemHeader): void {
-    this.log(`Received header: ${header.typeName} position=${header.position} crcOk=${header.crcOk}`)
-
-    if (!header.crcOk) {
-      this.log('CRC error in header')
-      return
-    }
+    if (!header.crcOk || this.state === SendState.IDLE) return
 
     switch (header.type) {
       case ZRINIT:
-        this.receiverFlags = header.flags[ZF0]
-        this.useCrc32 = (this.receiverFlags & CANFC32) !== 0
-        this.log(`Got ZRINIT, flags=0x${this.receiverFlags.toString(16)}, useCrc32=${this.useCrc32}`)
-
-        if (this.state === SendState.WAIT_ZRINIT) {
-          // Check if there are more files to send
-          if (this.currentFileIndex < this.files.length) {
-            this.sendZFILE()
-          } else {
-            // No more files, send ZFIN
-            this.sendZFIN()
-          }
+      case ZACK:
+        if (this.state === SendState.WAIT_EOF_ACK) {
+          this.callbacks.onFileComplete?.(this.files[this.fileIndex].name)
+          this.fileIndex++
+        } else if (
+          this.state !== SendState.WAIT_ZRINIT ||
+          header.type !== ZRINIT
+        ) {
+          return
         }
+        if (header.type === ZRINIT) {
+          this.useCrc32 = (header.flags[ZF0] & CANFC32) !== 0
+        }
+        this.offerFile()
         break
 
       case ZRPOS:
-        this.log(`Got ZRPOS at position ${header.position}`)
-        this.currentPosition = header.position
-        this.state = SendState.SENDING_DATA
-        this.sendFileData()
-        break
-
-      case ZACK:
-        this.log(`Got ZACK at position ${header.position}`)
-        if (this.state === SendState.WAIT_ZRINIT) {
-          this.currentFileIndex++
-          if (this.currentFileIndex < this.files.length) {
-            this.currentPosition = 0
-            this.sendZFILE()
-          } else {
-            this.sendZFIN()
-          }
-        }
-        break
-
-      case ZSKIP:
-        this.log('Got ZSKIP, skipping file')
-        this.callbacks.onFileComplete?.(this.files[this.currentFileIndex]?.name || '')
-        this.currentFileIndex++
-        if (this.currentFileIndex < this.files.length) {
-          this.currentPosition = 0
-          this.sendZFILE()
-        } else {
-          this.sendZFIN()
+        if (
+          this.state === SendState.WAIT_ZRPOS ||
+          this.state === SendState.SENDING_DATA ||
+          this.state === SendState.WAIT_EOF_ACK
+        ) {
+          void this.sendFileData(header.position)
         }
         break
 
       case ZNAK:
-        this.log(`Got ZNAK at position ${header.position}`)
-        // ZNAK means receiver didn't get the data properly
-        // If position is invalid (larger than file size), reset to 0
-        const file = this.files[this.currentFileIndex]
-        if (file && header.position < file.data.length) {
-          this.currentPosition = header.position
+        this.generation++
+        if (this.state === SendState.WAIT_ZRINIT) {
+          this.callbacks.onSend(encodeHexHeader(ZRQINIT))
         } else {
-          this.log(`Invalid position, resetting to 0`)
-          this.currentPosition = 0
+          this.offerFile()
         }
-        // Go back to WAIT_ZRPOS state and resend ZFILE
-        this.state = SendState.WAIT_ZRINIT
-        this.sendZFILE()
+        break
+
+      case ZSKIP:
+        // ZSKIP declines just this file. Even the last file still needs
+        // the normal ZFIN/OO exchange to return the BBS to text mode.
+        if (
+          this.state === SendState.WAIT_ZRINIT ||
+          this.state === SendState.WAIT_ZFIN_ACK
+        )
+          return
+        this.generation++
+        this.callbacks.onFileSkipped?.(this.files[this.fileIndex].name)
+        this.fileIndex++
+        this.offerFile()
+        break
+      case ZABORT:
+      case ZCAN:
+      case ZFERR:
+        this.fail('상대방이 업로드를 중단했습니다.', true)
         break
 
       case ZFIN:
-        this.log('Got ZFIN, sending OO')
-        const oo = new Uint8Array([0x4f, 0x4f])
-        this.callbacks.onSend(oo)
-        this.state = SendState.COMPLETE
+        if (this.state !== SendState.WAIT_ZFIN_ACK) {
+          this.fail('파일 전송이 끝나기 전에 연결이 종료되었습니다.', true)
+          return
+        }
+        this.callbacks.onSend(new Uint8Array([0x4f, 0x4f]))
+        this.cancel()
         this.callbacks.onSessionComplete?.()
         break
-
-      default:
-        this.log(`Unhandled header type: ${header.typeName}`)
     }
-  }
-
-  private handleData(data: ZmodemData): void {
-    this.log(`Unexpected data received: ${data.data.length} bytes`)
-  }
-
-  private handleCancel(): void {
-    this.log('Transfer cancelled by receiver')
-    this.callbacks.onError?.('Transfer cancelled by receiver')
-    this.state = SendState.IDLE
   }
 }

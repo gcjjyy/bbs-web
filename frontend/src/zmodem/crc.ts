@@ -4,6 +4,7 @@
  */
 
 // CRC16-CCITT lookup table (polynomial 0x1021)
+// prettier-ignore
 const CRC16_TABLE = new Uint16Array([
   0x0000, 0x1021, 0x2042, 0x3063, 0x4084, 0x50a5, 0x60c6, 0x70e7,
   0x8108, 0x9129, 0xa14a, 0xb16b, 0xc18c, 0xd1ad, 0xe1ce, 0xf1ef,
@@ -40,6 +41,7 @@ const CRC16_TABLE = new Uint16Array([
 ])
 
 // CRC32 lookup table (standard polynomial)
+// prettier-ignore
 const CRC32_TABLE = new Uint32Array([
   0x00000000, 0x77073096, 0xee0e612c, 0x990951ba, 0x076dc419, 0x706af48f,
   0xe963a535, 0x9e6495a3, 0x0edb8832, 0x79dcb8a4, 0xe0d5e91e, 0x97d2d988,
@@ -88,7 +90,8 @@ const CRC32_TABLE = new Uint32Array([
 
 /**
  * Update CRC16 with a single byte
- * lrzsz algorithm: crctab[(crc >> 8) & 255] ^ (crc << 8) ^ byte
+ * Direct CRC-16/XMODEM update. The byte enters the lookup index, so no
+ * additional zero bytes are needed after the end-of-frame marker.
  */
 export function crc16Update(crc: number, byte: number): number {
   return ((crc << 8) ^ CRC16_TABLE[((crc >> 8) ^ byte) & 0xff]) & 0xffff
@@ -102,15 +105,6 @@ export function crc16(data: Uint8Array, initial: number = 0): number {
   for (let i = 0; i < data.length; i++) {
     crc = crc16Update(crc, data[i])
   }
-  return crc
-}
-
-/**
- * Finalize CRC16 (add two zero bytes as per ZMODEM spec)
- */
-export function crc16Finish(crc: number): number {
-  crc = crc16Update(crc, 0)
-  crc = crc16Update(crc, 0)
   return crc
 }
 

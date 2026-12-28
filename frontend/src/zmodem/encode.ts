@@ -4,21 +4,29 @@
  */
 
 import {
-  ZPAD, ZDLE, ZBIN, ZHEX, ZBIN32,
+  ZPAD,
+  ZDLE,
+  ZBIN,
+  ZHEX,
+  ZBIN32,
   ZCRCG,
-  XON, XOFF, DLE, CR, CAN
+  XON,
+  XOFF,
+  DLE,
+  CR,
+  CAN
 } from './constants'
-import { crc16, crc16Finish, crc32, crc32Finish, crc16Update, crc32Update } from './crc'
+import { crc16, crc32, crc32Finish, crc16Update, crc32Update } from './crc'
 
 // Characters that need to be escaped
 const ESCAPE_CHARS = new Set([
-  ZDLE,        // Must escape
-  XON,         // 0x11
-  XOFF,        // 0x13
-  XON | 0x80,  // 0x91
+  ZDLE, // Must escape
+  XON, // 0x11
+  XOFF, // 0x13
+  XON | 0x80, // 0x91
   XOFF | 0x80, // 0x93
-  DLE,         // 0x10
-  DLE | 0x80   // 0x90
+  DLE, // 0x10
+  DLE | 0x80 // 0x90
 ])
 
 /**
@@ -52,7 +60,10 @@ function toHex(byte: number): [number, number] {
  * Encode a HEX header
  * Format: ZPAD ZPAD ZDLE ZHEX type[2] p0[2] p1[2] p2[2] p3[2] crc[4] CR LF [XON]
  */
-export function encodeHexHeader(type: number, position: number = 0): Uint8Array {
+export function encodeHexHeader(
+  type: number,
+  position: number = 0
+): Uint8Array {
   const output: number[] = []
 
   // Header prefix
@@ -85,7 +96,8 @@ export function encodeHexHeader(type: number, position: number = 0): Uint8Array 
   output.push(CR, 0x8a) // CR LF with high bit set
 
   // XON if not ZFIN or ZACK
-  if (type !== 8 && type !== 3) { // ZFIN=8, ZACK=3
+  if (type !== 8 && type !== 3) {
+    // ZFIN=8, ZACK=3
     output.push(XON)
   }
 
@@ -96,7 +108,10 @@ export function encodeHexHeader(type: number, position: number = 0): Uint8Array 
  * Encode a binary header with CRC16
  * Format: ZPAD ZDLE ZBIN type p0 p1 p2 p3 crc[2]
  */
-export function encodeBinaryHeader16(type: number, position: number = 0): Uint8Array {
+export function encodeBinaryHeader16(
+  type: number,
+  position: number = 0
+): Uint8Array {
   const output: number[] = []
 
   // Header prefix (only ONE ZPAD for binary headers!)
@@ -117,7 +132,6 @@ export function encodeBinaryHeader16(type: number, position: number = 0): Uint8A
   escapeByte(p3, output)
 
   // Calculate CRC16
-  // Note: Binary headers do NOT use crc16Finish (no trailing zeros)
   const headerBytes = new Uint8Array([type, p0, p1, p2, p3])
   const crc = crc16(headerBytes)
 
@@ -132,7 +146,10 @@ export function encodeBinaryHeader16(type: number, position: number = 0): Uint8A
  * Encode a binary header with CRC32
  * Format: ZPAD ZDLE ZBIN32 type p0 p1 p2 p3 crc[4]
  */
-export function encodeBinaryHeader32(type: number, position: number = 0): Uint8Array {
+export function encodeBinaryHeader32(
+  type: number,
+  position: number = 0
+): Uint8Array {
   const output: number[] = []
 
   // Header prefix (only ONE ZPAD for binary headers!)
@@ -188,7 +205,13 @@ export function encodeBinaryHeaderWithFlags(
   }
 
   // Calculate CRC
-  const headerBytes = new Uint8Array([type, flags[0] || 0, flags[1] || 0, flags[2] || 0, flags[3] || 0])
+  const headerBytes = new Uint8Array([
+    type,
+    flags[0] || 0,
+    flags[1] || 0,
+    flags[2] || 0,
+    flags[3] || 0
+  ])
 
   if (useCrc32) {
     let crc = crc32(headerBytes)
@@ -198,7 +221,6 @@ export function encodeBinaryHeaderWithFlags(
     escapeByte((crc >> 16) & 0xff, output)
     escapeByte((crc >> 24) & 0xff, output)
   } else {
-    // Note: Binary CRC16 headers do NOT use crc16Finish
     const crc = crc16(headerBytes)
     escapeByte((crc >> 8) & 0xff, output)
     escapeByte(crc & 0xff, output)
@@ -219,7 +241,6 @@ export function encodeDataSubpacket16(
   // Calculate CRC including data and frame end byte
   let crc = crc16(data)
   crc = crc16Update(crc, frameEnd)
-  crc = crc16Finish(crc)
 
   // Data bytes (escaped)
   for (let i = 0; i < data.length; i++) {

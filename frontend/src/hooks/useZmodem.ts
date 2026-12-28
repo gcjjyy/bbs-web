@@ -1,66 +1,43 @@
-/**
- * ZMODEM Hook for React - Pure TypeScript Version
- *
- * Provides ZMODEM file transfer integration using pure TypeScript implementation.
- * Detects ZMODEM patterns in incoming data and handles file transfers
- * directly in the browser without server-side processing.
- */
-
-import { useState, useRef, useCallback } from 'react'
-import { formatBytes, createProgressThrottle } from '../utils/helpers'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  createProgressThrottle,
+  formatBytes,
+  isAsciiOnly
+} from '../utils/helpers'
 import { terminalState } from '../terminal/state'
-import { ZmodemReceiver, ZmodemSender, encodeCancelSequence } from '../zmodem'
-import type { FileInfo, FileToSend } from '../zmodem'
+import {
+  encodeCancelSequence,
+  findZmodemInit,
+  ZRQINIT,
+  ZFIN,
+  ZABORT,
+  ZCAN,
+  ZmodemParser,
+  ZmodemReceiver,
+  ZmodemSender,
+  type FileToSend
+} from '../zmodem'
 
-// ZMODEM detection patterns
-const RZ_DETECT_PATTERN = /B00000000000000/
-const SZ_DETECT_PATTERN = /B0100/
+const INACTIVITY_MS = 60_000
+const INIT_TAIL_LENGTH = 18
 
-// Longest trigger pattern is 15 chars, so 14 tail chars are enough to
-// complete a pattern split across two data events
-const DETECT_TAIL_LENGTH = 14
-
-interface SessionState {
-  isActive: boolean
-  mode: 'idle' | 'receiving' | 'sending'
+interface Session {
+  socket: typeof terminalState.io
+  controller: AbortController
+  timer?: ReturnType<typeof setTimeout>
+  receiver?: ZmodemReceiver
+  sender?: ZmodemSender
+  pendingInit?: Uint8Array
+  waiting?: ZmodemParser
 }
 
-interface DownloadState {
-  dialog: boolean
-  text: string
-  progress: string
-  progressNow: number
-  progressLabel: string
-  finished: boolean
-  fileBlob: Blob | null
-  fileName: string | null
+interface ReceivedFile {
+  name: string
+  blob: Blob
+  crcWarning?: boolean
 }
 
-interface UploadState {
-  fileSelectDialog: boolean
-  dialog: boolean
-  text: string
-  progress: string
-  progressNow: number
-  progressLabel: string
-  finished: boolean
-}
-
-const IDLE_SESSION: SessionState = { isActive: false, mode: 'idle' }
-
-const INITIAL_DOWNLOAD: DownloadState = {
-  dialog: false,
-  text: '',
-  progress: '',
-  progressNow: 0,
-  progressLabel: '',
-  finished: false,
-  fileBlob: null,
-  fileName: null
-}
-
-const INITIAL_UPLOAD: UploadState = {
-  fileSelectDialog: false,
+const EMPTY_PROGRESS = {
   dialog: false,
   text: '',
   progress: '',
@@ -68,409 +45,397 @@ const INITIAL_UPLOAD: UploadState = {
   progressLabel: '',
   finished: false
 }
+const INITIAL_DOWNLOAD = { ...EMPTY_PROGRESS, files: [] as ReceivedFile[] }
+const INITIAL_UPLOAD = { ...EMPTY_PROGRESS, fileSelectDialog: false }
 
-export interface ZmodemHookState {
-  // Session state
-  isActive: boolean
-  mode: 'idle' | 'receiving' | 'sending'
+function progressReporter() {
+  const throttle = createProgressThrottle(100)
+  const started = Date.now()
+  let firstPosition: number | undefined
 
-  // Download state
-  rzDiag: boolean
-  rzDiagText: string
-  rzProgress: string
-  rzProgressNow: number
-  rzProgressLabel: string
-  rzFinished: boolean
-  rzFileBlob: Blob | null
-  rzFileName: string | null
-
-  // Upload state
-  szFileSelectDiag: boolean  // Show file selection dialog
-  szDiag: boolean
-  szDiagText: string
-  szProgress: string
-  szProgressNow: number
-  szProgressLabel: string
-  szFinished: boolean
+  return (done: number, total: number) => {
+    firstPosition ??= done
+    if (!throttle(done, total || Infinity)) return null
+    const elapsed = (Date.now() - started) / 1000
+    const now = total > 0 ? Math.min(100, Math.floor((done / total) * 100)) : 0
+    let text = formatBytes(done)
+    if (total > 0) text += ` / ${formatBytes(total)}`
+    if (elapsed >= 0.5 && done > firstPosition && done !== total) {
+      const rate = Math.max(1, Math.round((done - firstPosition) / elapsed))
+      text += ` · ${formatBytes(rate)}/초`
+      if (total > done) {
+        const seconds = Math.ceil((total - done) / rate)
+        const mins = Math.floor(seconds / 60)
+        text += ` · 약 ${mins ? mins + '분 ' : ''}${seconds % 60}초 남음`
+      }
+    }
+    return {
+      progress: text,
+      progressNow: now,
+      progressLabel: total ? now + '%' : ''
+    }
+  }
 }
 
-export interface UseZmodemReturn {
-  // State
-  state: ZmodemHookState
+async function prepareFile(
+  file: File,
+  signal: AbortSignal
+): Promise<FileToSend> {
+  let encodedName: Uint8Array | undefined
+  if (!isAsciiOnly(file.name)) {
+    const response = await fetch('/api/encode-filename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: file.name }),
+      signal
+    })
+    if (!response.ok) throw new Error('Encoding failed')
+    encodedName = new Uint8Array((await response.json()).encoded)
+    if (
+      !encodedName.length ||
+      new TextDecoder('euc-kr').decode(encodedName) !==
+        file.name.normalize('NFC')
+    ) {
+      throw new Error('Filename cannot be represented in CP949')
+    }
+  }
+  return {
+    name: file.name,
+    data: file,
+    encodedName,
+    mtime: Math.floor(file.lastModified / 1000)
+  }
+}
 
-  // Actions
-  processIncomingData: (data: ArrayBuffer) => boolean
-  startUpload: (files: File[]) => Promise<void>
-  cancelTransfer: () => void
-  closeDownloadDialog: () => void
-  closeUploadDialog: () => void
-  closeFileSelectDialog: () => void
-  cancelFileSelect: () => void
-  downloadFile: () => void
+function isConnected(session: Session) {
+  return session.socket === terminalState.io && session.socket?.connected
+}
 
-  // Detection
-  isZmodemActive: () => boolean
+function sendControl(session: Session, data: Uint8Array) {
+  if (!session.controller.signal.aborted && isConnected(session)) {
+    session.socket?.emit('data', data)
+  }
+}
+
+function sendBatch(session: Session, data: Uint8Array): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (
+      session.controller.signal.aborted ||
+      !session.socket ||
+      !isConnected(session)
+    ) {
+      reject(new Error('Disconnected'))
+      return
+    }
+    session.socket
+      .timeout(INACTIVITY_MS)
+      .emit('data', data, (error: Error | null, ack?: { ok: boolean }) => {
+        if (error || !ack?.ok) reject(error ?? new Error('Write failed'))
+        else resolve()
+      })
+  })
 }
 
 export function useZmodem(
   showNotification: (title: string, message: string) => void,
   focusCommand: () => void
-): UseZmodemReturn {
-  // ZMODEM receiver/sender refs
-  const receiverRef = useRef<ZmodemReceiver | null>(null)
-  const senderRef = useRef<ZmodemSender | null>(null)
+) {
+  const current = useRef<Session | null>(null)
+  const tail = useRef(new Uint8Array())
+  const [mode, setMode] = useState<'idle' | 'receiving' | 'sending'>('idle')
+  const [rz, setRz] = useState(INITIAL_DOWNLOAD)
+  const [sz, setSz] = useState(INITIAL_UPLOAD)
 
-  // State, grouped by concern
-  const [session, setSession] = useState<SessionState>(IDLE_SESSION)
-  const [rz, setRz] = useState<DownloadState>(INITIAL_DOWNLOAD)
-  const [sz, setSz] = useState<UploadState>(INITIAL_UPLOAD)
-
-  // Store initial ZRINIT data when upload trigger is detected
-  const pendingZrinitRef = useRef<Uint8Array | null>(null)
-
-  // Throttle progress re-renders: chunks arrive every 8KB, which means
-  // thousands of state updates for large files
-  const progressThrottleRef = useRef(createProgressThrottle(100))
-
-  // Tail of the previous data event, for triggers split across packets
-  const detectTailRef = useRef('')
-
-  // Create receiver instance
-  const createReceiver = useCallback(() => {
-    const receiver = new ZmodemReceiver({
-      onSend: (data: Uint8Array) => {
-        // Send data back to server
-        if (terminalState.io) {
-          const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
-          terminalState.io.emit('data', buffer)
-        }
-      },
-
-      onFileStart: (info: FileInfo) => {
-        console.log(`[ZMODEM] File start: ${info.name}, size=${info.size}`)
-        setRz((prev) => ({
-          ...prev,
-          text: `파일 수신 중: ${info.name}`,
-          fileName: info.name
-        }))
-      },
-
-      onProgress: (received: number, total: number) => {
-        if (total > 0 && progressThrottleRef.current(received, total)) {
-          const pct = Math.floor((received / total) * 100)
-          setRz((prev) => ({
-            ...prev,
-            progressNow: pct,
-            progressLabel: `${pct}%`,
-            progress: `${formatBytes(received)} / ${formatBytes(total)}`
-          }))
-        }
-      },
-
-      onFileComplete: (info: FileInfo, chunks: Uint8Array[]) => {
-        // Build the Blob straight from the received chunks; no
-        // intermediate contiguous copy of the whole file is needed
-        const blob = new Blob(chunks as BlobPart[], {
-          type: 'application/octet-stream'
-        })
-        console.log(`[ZMODEM] File complete: ${info.name}, size=${blob.size}`)
-
-        setRz((prev) => ({
-          ...prev,
-          fileBlob: blob,
-          fileName: info.name,
-          finished: true,
-          progressNow: 100,
-          progressLabel: '100%',
-          progress: `${formatBytes(blob.size)} / ${formatBytes(blob.size)}`,
-          text: '다운로드 완료!'
-        }))
-      },
-
-      onSessionComplete: () => {
-        console.log('[ZMODEM] Session complete')
-        receiverRef.current = null
-        setSession(IDLE_SESSION)
-        // Notify server that ZMODEM session ended
-        if (terminalState.io) {
-          terminalState.io.emit('zmodem-end')
-        }
-      },
-
-      onError: (error: string) => {
-        console.error('[ZMODEM] Error:', error)
-        receiverRef.current = null
-        showNotification('ZMODEM 오류', error)
-        setSession(IDLE_SESSION)
-        setRz((prev) => ({ ...prev, dialog: false }))
-      }
-    })
-
-    return receiver
-  }, [showNotification])
-
-  // Create sender instance
-  const createSender = useCallback(() => {
-    const sender = new ZmodemSender({
-      onSend: (data: Uint8Array) => {
-        // Send data to server
-        if (terminalState.io) {
-          const buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
-          terminalState.io.emit('data', buffer)
-        }
-      },
-
-      onProgress: (sent: number, total: number) => {
-        if (total > 0 && progressThrottleRef.current(sent, total)) {
-          const pct = Math.floor((sent / total) * 100)
-          setSz((prev) => ({
-            ...prev,
-            progressNow: pct,
-            progressLabel: `${pct}%`,
-            progress: `${formatBytes(sent)} / ${formatBytes(total)}`
-          }))
-        }
-      },
-
-      onFileComplete: (name: string) => {
-        console.log(`[ZMODEM] File sent: ${name}`)
-      },
-
-      onSessionComplete: () => {
-        console.log('[ZMODEM] Send session complete')
-        senderRef.current = null
-        setSz((prev) => ({ ...prev, finished: true, text: '업로드 완료!' }))
-        setSession(IDLE_SESSION)
-        // Notify server that ZMODEM session ended
-        if (terminalState.io) {
-          terminalState.io.emit('zmodem-end')
-        }
-      },
-
-      onError: (error: string) => {
-        console.error('[ZMODEM] Send error:', error)
-        senderRef.current = null
-        showNotification('ZMODEM 오류', error)
-        setSession(IDLE_SESSION)
-        setSz((prev) => ({ ...prev, dialog: false }))
-      }
-    })
-
-    return sender
-  }, [showNotification])
-
-  // Process incoming data
-  const processIncomingData = useCallback((data: ArrayBuffer): boolean => {
-    const bytes = new Uint8Array(data)
-
-    // If receiver is active, route all data to ZMODEM receiver
-    // Check ref directly to avoid stale state issues
-    if (receiverRef.current) {
-      receiverRef.current.processData(bytes)
-      return true
-    }
-
-    // If sender is active, route all data to ZMODEM sender
-    // Check ref directly to avoid stale state issues
-    if (senderRef.current) {
-      senderRef.current.processData(bytes)
-      return true
-    }
-
-    // Check for ZMODEM patterns, joining the previous event's tail so
-    // triggers split across packets are still detected
-    const textData =
-      detectTailRef.current + new TextDecoder('latin1').decode(bytes)
-
-    // Check for download trigger (remote wants to send file)
-    if (RZ_DETECT_PATTERN.test(textData)) {
-      console.log('[ZMODEM] Download trigger detected')
-      detectTailRef.current = ''
-
-      // Create and start receiver
-      const receiver = createReceiver()
-      receiverRef.current = receiver
-
-      setSession({ isActive: true, mode: 'receiving' })
-      setRz({ ...INITIAL_DOWNLOAD, dialog: true, text: 'ZMODEM 다운로드 대기 중...' })
-
-      // Start receiver and process initial data
-      receiver.start()
-      receiver.processData(bytes)
-
-      return true
-    }
-
-    // Check for upload trigger (remote ready to receive)
-    if (SZ_DETECT_PATTERN.test(textData)) {
-      console.log('[ZMODEM] Upload trigger detected')
-      detectTailRef.current = ''
-      // Store the initial ZRINIT data to feed to sender later
-      pendingZrinitRef.current = new Uint8Array(bytes)
-      // Show file selection dialog
-      setSz((prev) => ({ ...prev, fileSelectDialog: true }))
-      // Don't consume the data - let the user see the prompt
-      return false
-    }
-
-    detectTailRef.current = textData.slice(-DETECT_TAIL_LENGTH)
-    return false
-  }, [createReceiver])
-
-  // Start upload with files
-  const startUpload = useCallback(async (files: File[]) => {
-    if (files.length === 0) {
-      showNotification('오류', '업로드할 파일을 선택해주세요.')
-      return
-    }
-
-    // Close file select dialog, show upload progress dialog
-    setSz({ ...INITIAL_UPLOAD, dialog: true, text: '파일 준비 중...' })
-
-    try {
-      // Read files into memory and get EUC-KR encoded filenames from server
-      const filesToSend: FileToSend[] = []
-      for (const file of files) {
-        const buffer = await file.arrayBuffer()
-
-        // Get CP949 encoded filename from server
-        let encodedName: Uint8Array | undefined
-        try {
-          const response = await fetch('/api/encode-filename', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ filename: file.name })
-          })
-          if (response.ok) {
-            const data = await response.json()
-            encodedName = new Uint8Array(data.encoded)
-          }
-        } catch {
-          // Fallback to UTF-8 if encoding fails
-        }
-
-        filesToSend.push({
-          name: file.name,
-          encodedName,
-          data: new Uint8Array(buffer),
-          mtime: Math.floor(file.lastModified / 1000)
-        })
-      }
-
-      // Create sender and start
-      const sender = createSender()
-      senderRef.current = sender
-
-      setSession({ isActive: true, mode: 'sending' })
-      setSz((prev) => ({ ...prev, text: `업로드 중: ${filesToSend[0].name}` }))
-
-      // Start sending
-      sender.start(filesToSend)
-
-      // Feed the pending ZRINIT data that triggered the upload
-      if (pendingZrinitRef.current) {
-        sender.processData(pendingZrinitRef.current)
-        pendingZrinitRef.current = null
-      }
-    } catch (error) {
-      console.error('[ZMODEM] Upload error:', error)
-      showNotification('오류', '파일을 읽는 중 오류가 발생했습니다.')
-      setSz((prev) => ({ ...prev, dialog: false }))
-    }
-  }, [showNotification, createSender])
-
-  // Cancel current transfer
-  const cancelTransfer = useCallback(() => {
-    // Send cancel sequence
-    if (terminalState.io) {
-      const cancelSeq = encodeCancelSequence()
-      const buffer = cancelSeq.buffer.slice(cancelSeq.byteOffset, cancelSeq.byteOffset + cancelSeq.byteLength)
-      terminalState.io.emit('data', buffer)
-      // Notify server that ZMODEM session ended
-      terminalState.io.emit('zmodem-end')
-    }
-
-    receiverRef.current = null
-    senderRef.current = null
-    setSession(IDLE_SESSION)
-    setRz((prev) => ({ ...prev, dialog: false }))
-    setSz((prev) => ({ ...prev, dialog: false }))
+  const release = useCallback(() => {
+    tail.current = new Uint8Array()
+    const session = current.current
+    current.current = null
+    if (!session) return
+    clearTimeout(session.timer)
+    session.controller.abort()
+    session.sender?.cancel()
   }, [])
 
-  // Close download dialog
-  const closeDownloadDialog = useCallback(() => {
-    setRz(INITIAL_DOWNLOAD)
-    receiverRef.current = null
-    // Send enter to refresh terminal screen
-    if (terminalState.io) {
-      terminalState.io.emit('data', '\r\n')
-    }
-    focusCommand()
-  }, [focusCommand])
+  useEffect(() => release, [release])
 
-  // Close upload dialog
-  const closeUploadDialog = useCallback(() => {
-    setSz((prev) => ({
-      ...INITIAL_UPLOAD,
-      fileSelectDialog: prev.fileSelectDialog
-    }))
-    senderRef.current = null
-    // Send enter to refresh terminal screen
-    if (terminalState.io) {
-      terminalState.io.emit('data', '\r\n')
-    }
-    focusCommand()
-  }, [focusCommand])
+  // A new Socket.IO connection always represents a different BBS session.
+  // Do not send cancellation bytes to it or discard a completed download.
+  const resetTransfer = useCallback(() => {
+    release()
+    setMode('idle')
+    setRz((prev) => (prev.finished ? prev : INITIAL_DOWNLOAD))
+    setSz(INITIAL_UPLOAD)
+  }, [release])
 
-  // Close file select dialog (called when user clicks "파일 선택" button)
-  const closeFileSelectDialog = useCallback(() => {
-    setSz((prev) => ({ ...prev, fileSelectDialog: false }))
-    // Don't clear pendingZrinitRef here - it's needed by startUpload
-    focusCommand()
-  }, [focusCommand])
-
-  // Cancel file select (called when user clicks "취소" button)
-  const cancelFileSelect = useCallback(() => {
-    setSz((prev) => ({ ...prev, fileSelectDialog: false }))
-    pendingZrinitRef.current = null
-    focusCommand()
-  }, [focusCommand])
-
-  // Download the received file
-  const downloadFile = useCallback(() => {
-    if (rz.fileBlob && rz.fileName) {
-      const url = URL.createObjectURL(rz.fileBlob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = rz.fileName
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      URL.revokeObjectURL(url)
-      // Send enter to refresh terminal screen
-      if (terminalState.io) {
-        terminalState.io.emit('data', '\r\n')
+  const end = useCallback(
+    (session: Session, reason: 'complete' | 'local' | 'peer') => {
+      if (current.current !== session) return
+      if (isConnected(session)) {
+        if (reason === 'local') sendControl(session, encodeCancelSequence())
+        session.socket?.emit(
+          reason === 'complete' ? 'zmodem-end' : 'zmodem-cancel'
+        )
       }
-    }
-  }, [rz.fileBlob, rz.fileName])
+      release()
+      setMode('idle')
+    },
+    [release]
+  )
 
-  // Check if ZMODEM is active
-  const isZmodemActive = useCallback(() => {
-    return session.isActive
-  }, [session.isActive])
+  const fail = useCallback(
+    (session: Session, message: string, peer = false) => {
+      if (current.current !== session) return
+      end(session, peer ? 'peer' : 'local')
+      setRz(INITIAL_DOWNLOAD)
+      setSz(INITIAL_UPLOAD)
+      showNotification('ZMODEM 오류', message)
+    },
+    [end, showNotification]
+  )
+
+  const touch = useCallback(
+    (session: Session) => {
+      if (current.current !== session) return
+      clearTimeout(session.timer)
+      session.timer = setTimeout(() => {
+        fail(session, '60초 동안 응답이 없어 파일 전송을 중단했습니다.')
+      }, INACTIVITY_MS)
+    },
+    [fail]
+  )
+
+  const cancelTransfer = useCallback(() => {
+    const session = current.current
+    if (!session) return
+    end(session, 'local')
+    setRz(INITIAL_DOWNLOAD)
+    setSz(INITIAL_UPLOAD)
+    focusCommand()
+  }, [end, focusCommand])
+
+  const startReceiver = useCallback(
+    (session: Session, rest: Uint8Array) => {
+      setMode('receiving')
+      setRz({ ...INITIAL_DOWNLOAD, dialog: true, text: '다운로드 대기 중' })
+      let report = progressReporter()
+      let completed = false
+      session.receiver = new ZmodemReceiver({
+        onSend: (bytes) => sendControl(session, bytes),
+        onFileStart: (info) => {
+          report = progressReporter()
+          report(0, info.size)
+          setRz((prev) => ({
+            ...INITIAL_DOWNLOAD,
+            files: prev.files,
+            dialog: true,
+            text: `수신 중 · ${info.name}`
+          }))
+        },
+        onProgress: (received, total) => {
+          const update = report(received, total)
+          if (update) setRz((prev) => ({ ...prev, ...update }))
+        },
+        onFileComplete: (info, chunks) => {
+          completed = true
+          const blob = new Blob(chunks as BlobPart[], {
+            type: 'application/octet-stream'
+          })
+          const file = { name: info.name, blob, crcWarning: info.crcWarning }
+          setRz((prev) => ({
+            ...prev,
+            files: [...prev.files, file],
+            progressNow: 100,
+            progressLabel: '100%',
+            progress: formatBytes(blob.size),
+            text: '전송 종료 확인 중'
+          }))
+        },
+        onSessionComplete: () => {
+          if (!completed) {
+            fail(session, '수신한 파일이 없습니다.', true)
+            return
+          }
+          end(session, 'complete')
+          setRz((prev) => ({ ...prev, finished: true }))
+        },
+        onError: (message, peer) => fail(session, message, peer)
+      })
+      session.receiver.start()
+      session.receiver.processData(rest)
+    },
+    [end, fail]
+  )
+
+  const processIncomingData = useCallback(
+    (data: ArrayBuffer): boolean => {
+      let bytes = new Uint8Array(data)
+      const active = current.current
+      if (active) {
+        if (active.receiver || active.sender) {
+          touch(active)
+          const handler = active.receiver ?? active.sender
+          handler?.processData(bytes)
+        } else {
+          active.waiting?.parse(bytes)
+        }
+        return true
+      }
+
+      // The bridge normally delivers a complete header. Keep a bounded tail for
+      // split Socket.IO events and retain the actual header for the sender.
+      if (tail.current.length) {
+        const joined = new Uint8Array(tail.current.length + bytes.length)
+        joined.set(tail.current)
+        joined.set(bytes, tail.current.length)
+        bytes = joined
+      }
+      const init = findZmodemInit(bytes)
+      if (!init) {
+        const suffix = bytes.subarray(-INIT_TAIL_LENGTH)
+        const start = suffix.indexOf(0x2a)
+        tail.current = start < 0 ? new Uint8Array() : suffix.slice(start)
+        return false
+      }
+      tail.current = new Uint8Array()
+      const session: Session = {
+        socket: terminalState.io,
+        controller: new AbortController()
+      }
+      current.current = session
+      touch(session)
+      if (init.type === ZRQINIT) {
+        startReceiver(session, init.rest)
+      } else {
+        setMode('sending')
+        setSz({ ...INITIAL_UPLOAD, fileSelectDialog: true })
+        session.pendingInit = init.bytes.slice()
+        const cancelled = () =>
+          fail(session, '상대방이 업로드를 취소했습니다.', true)
+        session.waiting = new ZmodemParser({
+          onCancel: cancelled,
+          onHeader: ({ type, crcOk }) => {
+            if (crcOk && [ZFIN, ZABORT, ZCAN].includes(type)) cancelled()
+          }
+        })
+        session.waiting.parse(init.rest)
+      }
+      return true
+    },
+    [fail, startReceiver, touch]
+  )
+
+  const startUpload = useCallback(
+    async (files: File[]) => {
+      const session = current.current
+      if (!session?.pendingInit) return
+      if (!files.length) {
+        cancelTransfer()
+        return
+      }
+      const initialHeader = session.pendingInit
+      session.pendingInit = undefined
+      touch(session)
+      setSz({ ...INITIAL_UPLOAD, dialog: true, text: '파일 준비 중' })
+      let prepared: FileToSend[]
+      try {
+        prepared = await Promise.all(
+          files.map((file) => prepareFile(file, session.controller.signal))
+        )
+      } catch {
+        fail(session, '파일 이름을 CP949로 변환하지 못했습니다.')
+        return
+      }
+      if (current.current !== session) return
+
+      session.waiting = undefined
+      let report = progressReporter()
+      let index = 0
+      const skipped: string[] = []
+      const advanceFile = () => {
+        report = progressReporter()
+        const next = files[++index]
+        if (next) {
+          setSz({
+            ...INITIAL_UPLOAD,
+            dialog: true,
+            text: `전송 중 · ${next.name}`
+          })
+        } else if (skipped.length) {
+          setSz({ ...INITIAL_UPLOAD, dialog: true, text: '전송 종료 확인 중' })
+        }
+      }
+      setSz((prev) => ({ ...prev, text: `전송 중 · ${files[0].name}` }))
+      session.sender = new ZmodemSender({
+        onSend: (bytes) => sendControl(session, bytes),
+        onSendBatch: (bytes) => sendBatch(session, bytes),
+        onProgress: (sent, total) => {
+          touch(session)
+          const update = report(sent, total)
+          if (update) setSz((prev) => ({ ...prev, ...update }))
+        },
+        onFileComplete: advanceFile,
+        onFileSkipped: (name) => {
+          skipped.push(name)
+          advanceFile()
+        },
+        onSessionComplete: () => {
+          end(session, 'complete')
+          if (skipped.length) {
+            setSz(INITIAL_UPLOAD)
+            showNotification(
+              '업로드 건너뜀',
+              `상대방이 다음 파일의 수신을 건너뛰었습니다.\n${skipped.join('\n')}`
+            )
+            return
+          }
+          setSz((prev) => ({
+            ...prev,
+            finished: true,
+            text: '업로드 완료',
+            progressLabel: '100%',
+            progressNow: 100
+          }))
+        },
+        onError: (message, peer) => fail(session, message, peer)
+      })
+      session.sender.start(prepared, initialHeader)
+    },
+    [cancelTransfer, end, fail, showNotification, touch]
+  )
+
+  const first = rz.files[0]
+  const downloadFile = () => {
+    if (!first || !rz.finished) return
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(first.blob)
+    link.download = first.name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    if (rz.files.length > 1) {
+      setRz((prev) => ({ ...prev, files: prev.files.slice(1) }))
+    }
+  }
 
   return {
     state: {
-      isActive: session.isActive,
-      mode: session.mode,
+      isActive: mode !== 'idle',
+      mode,
       rzDiag: rz.dialog,
-      rzDiagText: rz.text,
-      rzProgress: rz.progress,
+      rzDiagText:
+        rz.finished && first
+          ? first.crcWarning
+            ? `CRC 불일치 · ${first.name} 파일이 손상되었을 수 있습니다.`
+            : `다운로드 완료 · ${first.name}`
+          : rz.text,
+      rzProgress:
+        rz.finished && first ? formatBytes(first.blob.size) : rz.progress,
       rzProgressNow: rz.progressNow,
       rzProgressLabel: rz.progressLabel,
       rzFinished: rz.finished,
-      rzFileBlob: rz.fileBlob,
-      rzFileName: rz.fileName,
+      rzFileBlob: first?.blob ?? null,
+      rzFileName: first?.name ?? null,
       szFileSelectDiag: sz.fileSelectDialog,
       szDiag: sz.dialog,
       szDiagText: sz.text,
@@ -482,13 +447,24 @@ export function useZmodem(
     processIncomingData,
     startUpload,
     cancelTransfer,
-    closeDownloadDialog,
-    closeUploadDialog,
-    closeFileSelectDialog,
-    cancelFileSelect,
+    resetTransfer,
+    closeDownloadDialog: () => {
+      setRz(INITIAL_DOWNLOAD)
+      focusCommand()
+    },
+    closeUploadDialog: () => {
+      setSz(INITIAL_UPLOAD)
+      focusCommand()
+    },
+    closeFileSelectDialog: () => {
+      setSz((prev) => ({ ...prev, fileSelectDialog: false }))
+    },
+    cancelFileSelect: cancelTransfer,
     downloadFile,
-    isZmodemActive
+    isZmodemActive: () => current.current !== null
   }
 }
 
+export type UseZmodemReturn = ReturnType<typeof useZmodem>
+export type ZmodemHookState = UseZmodemReturn['state']
 export default useZmodem

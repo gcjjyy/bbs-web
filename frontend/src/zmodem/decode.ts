@@ -4,12 +4,22 @@
  */
 
 import {
-  ZPAD, ZDLE, ZBIN, ZHEX, ZBIN32,
-  ZCRCE, ZCRCG, ZCRCQ, ZCRCW,
-  ZRUB0, ZRUB1,
-  FRAME_NAMES
+  ZPAD,
+  ZDLE,
+  ZBIN,
+  ZHEX,
+  ZBIN32,
+  ZCRCE,
+  ZCRCG,
+  ZCRCQ,
+  ZCRCW,
+  ZRUB0,
+  ZRUB1,
+  FRAME_NAMES,
+  ZRQINIT,
+  ZRINIT
 } from './constants'
-import { crc16, crc16Finish, crc32, crc32Finish, crc16Update, crc32Update } from './crc'
+import { crc16, crc32, crc32Finish, crc16Update, crc32Update } from './crc'
 
 // Parser states
 enum ParserState {
@@ -21,7 +31,7 @@ enum ParserState {
   IN_BIN16_HEADER,
   IN_BIN32_HEADER,
   IN_DATA,
-  IN_DATA_CRC  // Collecting CRC bytes after frame end marker
+  IN_DATA_CRC // Collecting CRC bytes after frame end marker
 }
 
 export interface ZmodemHeader {
@@ -48,9 +58,9 @@ export type ParserCallback = {
  * Parse hex digit to value
  */
 function hexToValue(c: number): number {
-  if (c >= 0x30 && c <= 0x39) return c - 0x30        // '0'-'9'
-  if (c >= 0x61 && c <= 0x66) return c - 0x61 + 10   // 'a'-'f'
-  if (c >= 0x41 && c <= 0x46) return c - 0x41 + 10   // 'A'-'F'
+  if (c >= 0x30 && c <= 0x39) return c - 0x30 // '0'-'9'
+  if (c >= 0x61 && c <= 0x66) return c - 0x61 + 10 // 'a'-'f'
+  if (c >= 0x41 && c <= 0x46) return c - 0x41 + 10 // 'A'-'F'
   return -1
 }
 
@@ -63,6 +73,7 @@ export class ZmodemParser {
   private useCrc32: boolean = false
   private escapeNext: boolean = false
   private cancelCount: number = 0
+  private cancelled = false
   private callback: ParserCallback
 
   constructor(callback: ParserCallback) {
@@ -73,7 +84,6 @@ export class ZmodemParser {
    * Reset parser state
    */
   reset(): void {
-    // console.log(`[PARSER] reset() called, previous state=${ParserState[this.state]}`)
     this.state = ParserState.IDLE
     this.headerBuffer = []
     this.dataBuffer = []
@@ -118,7 +128,8 @@ export class ZmodemParser {
    * Process incoming bytes
    */
   parse(bytes: Uint8Array): void {
-    for (let i = 0; i < bytes.length; i++) {
+    this.cancelled = false
+    for (let i = 0; i < bytes.length && !this.cancelled; i++) {
       this.processByte(bytes[i])
     }
   }
@@ -127,21 +138,18 @@ export class ZmodemParser {
    * Process a single byte
    */
   private processByte(byte: number): void {
-    // Check for cancel sequence (5+ CAN bytes) - only in non-data modes
-    // In data mode, 0x18 is ZDLE (escape), not CAN
-    if (this.state !== ParserState.IN_DATA && this.state !== ParserState.IN_DATA_CRC) {
-      if (byte === 0x18) { // CAN
-        this.cancelCount++
-        if (this.cancelCount >= 5) {
-          // console.log(`[PARSER] Cancel detected! State=${ParserState[this.state]}, cancelCount=${this.cancelCount}`)
-          this.callback.onCancel?.()
-          this.reset()
-          return
-        }
-      } else {
-        this.cancelCount = 0
-      }
+    // Encoded data escapes a literal CAN as ZDLE followed by 0x58.
+    // Five raw CAN bytes signal cancellation even in the middle of a frame.
+    this.cancelCount = byte === ZDLE ? this.cancelCount + 1 : 0
+    if (this.cancelCount >= 5) {
+      this.reset()
+      this.cancelled = true
+      this.callback.onCancel?.()
+      return
     }
+
+    // A run of CAN must not complete an in-progress data CRC by accident.
+    if (this.cancelCount > 1) return
 
     // Handle different states
     switch (this.state) {
@@ -226,13 +234,8 @@ export class ZmodemParser {
     }
 
     const val = hexToValue(byte)
-    if (val >= 0) {
+    if (val >= 0 && this.headerBuffer.length < 14) {
       this.headerBuffer.push(val)
-
-      // 14 hex digits = type(2) + position(8) + crc(4)
-      if (this.headerBuffer.length === 14) {
-        // Wait for CR/LF
-      }
     } else {
       // Invalid hex character
       this.state = ParserState.IDLE
@@ -263,7 +266,7 @@ export class ZmodemParser {
     const headerBytes = new Uint8Array([type, p0, p1, p2, p3])
     const calculatedCrc = crc16(headerBytes)
 
-    const position = p0 | (p1 << 8) | (p2 << 16) | (p3 << 24)
+    const position = (p0 | (p1 << 8) | (p2 << 16) | (p3 << 24)) >>> 0
     const crcOk = receivedCrc === calculatedCrc
 
     // IMPORTANT: Set state to IDLE before callback, so callback can switch to data mode
@@ -326,23 +329,22 @@ export class ZmodemParser {
       // >>> 0 keeps the value unsigned; (byte << 24) alone flips the
       // sign when the high byte is >= 0x80, which made half of all
       // valid header CRCs appear to mismatch
-      const receivedCrc = (
-        this.headerBuffer[5] |
-        (this.headerBuffer[6] << 8) |
-        (this.headerBuffer[7] << 16) |
-        (this.headerBuffer[8] << 24)
-      ) >>> 0
+      const receivedCrc =
+        (this.headerBuffer[5] |
+          (this.headerBuffer[6] << 8) |
+          (this.headerBuffer[7] << 16) |
+          (this.headerBuffer[8] << 24)) >>>
+        0
       let calculatedCrc = crc32(headerBytes)
       calculatedCrc = crc32Finish(calculatedCrc)
       crcOk = receivedCrc === calculatedCrc
     } else {
       const receivedCrc = (this.headerBuffer[5] << 8) | this.headerBuffer[6]
-      // Note: Binary CRC16 headers also do NOT use crc16Finish
       const calculatedCrc = crc16(headerBytes)
       crcOk = receivedCrc === calculatedCrc
     }
 
-    const position = p0 | (p1 << 8) | (p2 << 16) | (p3 << 24)
+    const position = (p0 | (p1 << 8) | (p2 << 16) | (p3 << 24)) >>> 0
 
     // IMPORTANT: Set state to IDLE before callback, so callback can switch to data mode
     this.state = ParserState.IDLE
@@ -365,7 +367,12 @@ export class ZmodemParser {
       this.escapeNext = false
 
       // Check for frame end markers
-      if (byte === ZCRCE || byte === ZCRCG || byte === ZCRCQ || byte === ZCRCW) {
+      if (
+        byte === ZCRCE ||
+        byte === ZCRCG ||
+        byte === ZCRCQ ||
+        byte === ZCRCW
+      ) {
         this.finalizeDataSubpacket(byte)
         return
       }
@@ -463,12 +470,12 @@ export class ZmodemParser {
    */
   private verifyDataCrc(data: Uint8Array, frameEnd: number): boolean {
     if (this.useCrc32) {
-      const receivedCrc = (
-        this.crcBuffer[0] |
-        (this.crcBuffer[1] << 8) |
-        (this.crcBuffer[2] << 16) |
-        (this.crcBuffer[3] << 24)
-      ) >>> 0
+      const receivedCrc =
+        (this.crcBuffer[0] |
+          (this.crcBuffer[1] << 8) |
+          (this.crcBuffer[2] << 16) |
+          (this.crcBuffer[3] << 24)) >>>
+        0
       let calculatedCrc = crc32(data)
       calculatedCrc = crc32Update(calculatedCrc, frameEnd)
       calculatedCrc = crc32Finish(calculatedCrc)
@@ -478,32 +485,41 @@ export class ZmodemParser {
     const receivedCrc = (this.crcBuffer[0] << 8) | this.crcBuffer[1]
     let calculatedCrc = crc16(data)
     calculatedCrc = crc16Update(calculatedCrc, frameEnd)
-    calculatedCrc = crc16Finish(calculatedCrc)
     return receivedCrc === calculatedCrc
   }
 }
 
+// ** ZDLE B, 14 hex digits and CR. Match only a verified initial header,
+// never bare text such as a product code containing "B0100".
+const INIT_LENGTH = 19
 
-/**
- * Detect ZMODEM start sequence in data
- * Returns 'send' if ZRQINIT detected (sender wants to send)
- * Returns 'receive' if ZRINIT detected (receiver ready)
- * Returns null if no ZMODEM detected
- */
-export function detectZmodem(data: Uint8Array): 'send' | 'receive' | null {
-  // Look for ZRQINIT pattern: **ZDLE B 00 (hex header with type 0)
-  // Or binary: **ZDLE A 00 (binary header with type 0)
-  const str = new TextDecoder('latin1').decode(data)
+export function findZmodemInit(data: Uint8Array) {
+  for (let i = 0; i + INIT_LENGTH <= data.length; i++) {
+    if (
+      data[i] !== ZPAD ||
+      data[i + 1] !== ZPAD ||
+      data[i + 2] !== ZDLE ||
+      data[i + 3] !== ZHEX ||
+      data[i + INIT_LENGTH - 1] !== 0x0d
+    )
+      continue
 
-  // ZRQINIT in hex: **^XB00... (B = ZHEX, 00 = ZRQINIT)
-  if (str.includes('B00000000000000')) {
-    return 'send'
+    const bytes = data.subarray(i, i + INIT_LENGTH)
+    let type: number | undefined
+    new ZmodemParser({
+      onHeader: (header) => {
+        if (header.crcOk) type = header.type
+      }
+    }).parse(bytes)
+    if (type === ZRQINIT || type === ZRINIT) {
+      return { type, bytes, rest: data.subarray(i + INIT_LENGTH) }
+    }
   }
-
-  // ZRINIT pattern for upload detection
-  if (str.includes('B0100')) {
-    return 'receive'
-  }
-
   return null
+}
+
+export function detectZmodem(data: Uint8Array): 'send' | 'receive' | null {
+  const init = findZmodemInit(data)
+  if (!init) return null
+  return init.type === ZRQINIT ? 'send' : 'receive'
 }

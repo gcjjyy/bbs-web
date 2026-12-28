@@ -7,7 +7,7 @@
 export * from './constants'
 
 // CRC calculations
-export { crc16, crc16Update, crc16Finish, crc32, crc32Update, crc32Finish } from './crc'
+export { crc16, crc16Update, crc32, crc32Update, crc32Finish } from './crc'
 
 // Encoding
 export {
@@ -21,7 +21,7 @@ export {
 } from './encode'
 
 // Decoding
-export { ZmodemParser, detectZmodem } from './decode'
+export { ZmodemParser, detectZmodem, findZmodemInit } from './decode'
 export type { ZmodemHeader, ZmodemData, ParserCallback } from './decode'
 
 // Receive
