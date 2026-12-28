@@ -1,6 +1,5 @@
 import {
   CANVAS_WIDTH,
-  DEFAULT_FONT,
   FONT_WIDTH,
   FONT_HEIGHT,
   SCREEN_WIDTH,
@@ -37,8 +36,8 @@ const drawCharacter = (
       return ctx.fillRect(x + FONT_WIDTH, y, FONT_WIDTH, FONT_HEIGHT)
   }
 
-  const font = getTerminalFontForChar(text)
-  if (font === DEFAULT_FONT) {
+  const font = getTerminalFontForChar(text, terminalState.selectedFont)
+  if (font === terminalState.selectedFont) {
     ctx.fillText(text, x, y)
   } else {
     const previousFont = ctx.font

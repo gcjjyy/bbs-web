@@ -1,5 +1,4 @@
-import { useId } from 'react'
-import { Button, Modal, ProgressBar } from 'react-bootstrap'
+import DosDialog from './DosDialog'
 
 export interface TransferModalProps {
   onExited?: () => void
@@ -25,50 +24,56 @@ function TransferModal({
   onCancel,
   onDownload
 }: TransferModalProps & { onDownload?: () => void }) {
-  const titleId = useId()
   const action = onDownload ? '다운로드' : '업로드'
   return (
-    <Modal
+    <DosDialog
+      title={onDownload ? '파일 받기' : '파일 보내기'}
+      size="transfer"
       onExited={onExited}
       show={show}
-      backdrop="static"
-      centered
       onHide={finished ? onClose : onCancel}
-      aria-labelledby={titleId}
     >
-      <Modal.Header>
-        <Modal.Title id={titleId}>파일 {action}</Modal.Title>
-      </Modal.Header>
-      <Modal.Body>
-        <p className="text-break" role="status">
+      <div className="dos-transfer-body">
+        <div className="dos-protocol">
+          통신 규약 <span>ZMODEM</span>
+        </div>
+        <div className="dos-transfer-status" role="status">
           {diagText}
-        </p>
-        <ProgressBar
-          aria-label={`${action} 진행률`}
-          animated={!finished}
-          now={progressNow}
-          label={progressLabel}
-        />
-        {progress && <div className="small mt-2">{progress}</div>}
-      </Modal.Body>
-      <Modal.Footer>
+        </div>
+        <div className="dos-meter">
+          <div
+            role="progressbar"
+            aria-label={action + ' 진행률'}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressLabel ? progressNow : undefined}
+          >
+            <div style={{ width: progressNow + '%' }} />
+          </div>
+          <span>{progressLabel || '···'}</span>
+        </div>
+        {progress && <div className="dos-transfer-detail">{progress}</div>}
+      </div>
+      <div className="dos-actions" key={finished ? 'finished' : 'active'}>
         {finished ? (
           <>
-            <Button
-              variant={onDownload ? 'secondary' : 'primary'}
-              onClick={onClose}
-            >
-              {onDownload ? '닫기' : '확인'}
-            </Button>
-            {onDownload && <Button onClick={onDownload}>다운로드</Button>}
+            {onDownload && (
+              <button type="button" autoFocus onClick={onDownload}>
+                다운로드 <kbd aria-hidden="true">Enter</kbd>
+              </button>
+            )}
+            <button type="button" autoFocus={!onDownload} onClick={onClose}>
+              {onDownload ? '닫기' : '확인'}{' '}
+              <kbd aria-hidden="true">{onDownload ? 'Esc' : 'Enter'}</kbd>
+            </button>
           </>
         ) : (
-          <Button variant="secondary" onClick={onCancel}>
-            전송 취소
-          </Button>
+          <button type="button" onClick={onCancel}>
+            전송 취소 <kbd aria-hidden="true">Esc</kbd>
+          </button>
         )}
-      </Modal.Footer>
-    </Modal>
+      </div>
+    </DosDialog>
   )
 }
 

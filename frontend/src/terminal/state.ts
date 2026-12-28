@@ -1,4 +1,4 @@
-import { SCREEN_HEIGHT } from '../constants/terminalConfig'
+import { DEFAULT_FONT, SCREEN_HEIGHT } from '../constants/terminalConfig'
 import THEMES, { ThemeName } from '../themes'
 import type { TerminalState } from '../types/terminal'
 import { resetScreen } from './screen'
@@ -23,8 +23,9 @@ export const terminalState: TerminalState = {
   io: null,
   ctx2d: null,
   rate: 1.0,
+  rateY: 1,
   selectedDisplay: 'VGA',
-  selectedFont: 'NeoDunggeunmo',
+  selectedFont: DEFAULT_FONT,
   COLOR: [],
   ...initialSession()
 }

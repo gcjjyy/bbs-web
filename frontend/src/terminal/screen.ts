@@ -40,13 +40,11 @@ const blankRow = (background: number): ScreenRow => ({
 const emptyScreen = (background: number) =>
   Array.from({ length: SCREEN_HEIGHT }, () => blankRow(background))
 
-let backgroundColor = 1
-let rows = emptyScreen(backgroundColor)
+let rows = emptyScreen(1)
 const history: ScreenRow[] = []
 let oldest = 0
 let offset = 0
 
-export const getPageBackground = (): number => backgroundColor
 export const getScrollOffset = (): number => offset
 export const getScrollbackLength = (): number => history.length
 
@@ -74,8 +72,7 @@ export const clearScrollback = (): void => {
 }
 
 export const resetScreen = (): void => {
-  backgroundColor = 1
-  rows = emptyScreen(backgroundColor)
+  rows = emptyScreen(1)
   clearScrollback()
   publishScreen(true)
 }
@@ -120,7 +117,6 @@ export const clearPage = (background: number): void => {
   let end = rows.length
   while (end && rows[end - 1].cells.every((cell) => cell.text === ' ')) end--
   for (let y = 0; y < end; y++) rememberRow(rows[y])
-  backgroundColor = background
   rows = emptyScreen(background)
 }
 
@@ -215,3 +211,47 @@ export const getSelectedText = (
 
 export const getVisibleText = (): string =>
   getSelectedText({ x: 0, y: 0 }, { x: SCREEN_WIDTH - 1, y: SCREEN_HEIGHT - 1 })
+
+// Map UTF-16 offsets to actual cells for searching and smart mouse hit boxes.
+// A negative y refers to rows above the current viewport.
+export const getRowText = (y: number, first = 0) => {
+  const { cells } = getVisibleRow(y)
+  let text = ''
+  const columns: number[] = []
+  for (let x = first; x < cells.length; x++) {
+    const glyph = cells[x].text
+    text += glyph
+    for (let j = 0; j < glyph.length; j++) columns.push(x)
+  }
+  columns.push(cells.length)
+  return { text: text.trimEnd(), columns }
+}
+
+// Search in display order, wrapping once through the scrollback ring.
+export const findScreenText = (query: string, after?: CellPoint) => {
+  if (!query) return
+  const count = history.length + SCREEN_HEIGHT
+  const top = history.length - offset
+  const start = top + (after?.y ?? 0)
+  for (let i = 0; i < count + (after ? 1 : 0); i++) {
+    const row = (start + i) % count
+    const first = i === 0 && after ? after.x + 1 : 0
+    const { text, columns } = getRowText(row - top, first)
+    const index = text.indexOf(query)
+    if (index < 0) continue
+
+    const nextTop =
+      row >= top && row < top + SCREEN_HEIGHT
+        ? top
+        : Math.min(
+            history.length,
+            Math.max(0, row - Math.floor(SCREEN_HEIGHT / 2))
+          )
+    const y = row - nextTop
+    return {
+      scroll: top - nextTop,
+      start: { x: columns[index], y },
+      end: { x: columns[index + query.length - 1], y }
+    }
+  }
+}

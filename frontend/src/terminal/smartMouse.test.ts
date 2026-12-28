@@ -75,3 +75,13 @@ test('scrollback never activates old commands and returning live rebuilds', () =
   expect(handleMouseMove(1, 1, terminal, box)).toBe(true)
   expect(terminalState.smartMouseCmd).toBe('2')
 })
+
+test('matches the separate horizontal and vertical scales of a DOS display', () => {
+  terminal.current.getBoundingClientRect = () =>
+    ({ width: 640, height: 396, top: 0, left: 0 }) as DOMRect
+  output('\r\n1. 목록')
+  rebuildSmartMouse(box)
+  expect(terminalState.smartMouse[0].px).toMatchObject({ y: 12, height: 12 })
+  expect(handleMouseMove(2, 13, terminal, box)).toBe(true)
+  expect(handleMouseMove(2, 25, terminal, box)).toBe(false)
+})

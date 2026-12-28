@@ -1,0 +1,309 @@
+/* The DOS frames use the same 8 by 16 character grid as the terminal. */
+.dos-dialog {
+  --u: max(1px, var(--ui-unit, 1px));
+  --edge: max(1px, round(nearest, var(--u), 1px));
+  --grey: #aaa;
+  --cyan: #0aa;
+  --blue: #00a;
+  --raised: #fff #555 #555 #fff;
+  --inset: #000 #fff #fff #000;
+  --cols: 336;
+  --bs-modal-margin: 8px;
+  color-scheme: light;
+  font-size: calc(var(--u) * 16);
+  line-height: 1;
+  font-weight: normal;
+}
+.dos-backdrop.show {
+  opacity: 0;
+}
+.dos-dialog.dos-transfer {
+  --cols: 432;
+}
+.dos-dialog.dos-phonebook {
+  --cols: 500;
+}
+.dos-dialog .modal-dialog {
+  margin: 8px auto;
+  max-width: min(calc(100% - 16px), calc(var(--cols) * var(--u)));
+  min-height: calc(100% - 16px);
+}
+.dos-dialog .modal-content {
+  border: calc(var(--edge) * 3) solid;
+  border-color: var(--raised);
+  border-radius: 0;
+  box-shadow: calc(var(--u) * 5) calc(var(--u) * 5) #000;
+  padding: var(--edge);
+  background: var(--grey);
+  color: #000;
+}
+.dos-dialog .dos-title,
+.dos-dialog .phone-labels {
+  background: var(--cyan);
+  color: white;
+  text-align: center;
+  padding: 0.125em 0.25em;
+}
+.dos-dialog .dos-title {
+  border: var(--edge) solid;
+  border-color: var(--inset);
+}
+.dos-dialog button,
+.dos-dialog input,
+.dos-dialog select,
+.dos-dialog kbd {
+  font: inherit;
+  border-radius: 0;
+  transition: none;
+  box-shadow: none;
+}
+.dos-dialog button,
+.dos-dialog .phone-labels span {
+  background: var(--grey);
+  color: #000;
+  border: var(--edge) solid;
+  border-color: var(--raised);
+  padding: 0.125em 0.5em;
+  white-space: nowrap;
+}
+.dos-dialog button:is(:focus, :hover) {
+  color: #fff;
+  background: #000;
+  outline: none;
+}
+.dos-dialog button:active {
+  color: #ff5;
+  border-color: var(--inset);
+}
+.dos-dialog kbd {
+  color: #5f5;
+  background: none;
+  padding: 0;
+}
+.dos-dialog .dos-actions,
+.dos-dialog .phone-panel {
+  background: var(--cyan);
+  border-top: var(--edge) solid #fff;
+  padding: 0.375em;
+}
+.dos-dialog .dos-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.625em;
+}
+.dos-dialog .dos-message {
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  padding: 1em 0.5em;
+  line-height: 1.25;
+}
+.dos-dialog .dos-transfer-body {
+  padding: 0.75em;
+  line-height: 1.25;
+}
+.dos-dialog .dos-protocol span {
+  display: inline-block;
+  background: #0a0;
+  color: #ff5;
+  border: var(--edge) solid;
+  border-color: var(--inset);
+  padding: 0 0.5em;
+}
+.dos-dialog .dos-transfer-status {
+  margin: 0.5em 0;
+  color: var(--blue);
+  overflow-wrap: anywhere;
+}
+.dos-dialog .dos-meter {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+.dos-dialog .dos-meter [role='progressbar'] {
+  flex: 1;
+  height: 1.25em;
+  border: var(--edge) solid;
+  border-color: var(--inset);
+  background: #000;
+  padding: var(--edge);
+}
+.dos-dialog .dos-meter [role='progressbar'] div {
+  height: 100%;
+  background: repeating-linear-gradient(
+    to right,
+    #5f5 0 calc(0.5em - var(--edge)),
+    transparent calc(0.5em - var(--edge)) 0.5em
+  );
+}
+.dos-dialog .dos-meter span {
+  width: 2em;
+  text-align: right;
+}
+.dos-dialog .dos-transfer-detail {
+  margin-top: 0.5em;
+}
+.dos-dialog form {
+  margin: 0;
+}
+.dos-dialog .phone-columns {
+  display: grid;
+  grid-template-columns: 39% 44% 17%;
+  align-items: center;
+  padding: 0.125em;
+  width: 100%;
+  text-align: left;
+}
+.dos-dialog .phone-labels {
+  padding: 0.125em 0.5em;
+  justify-items: center;
+}
+.dos-dialog .phone-labels span {
+  padding: 0 0.5em;
+  box-shadow: var(--edge) var(--edge) #000;
+}
+.dos-dialog .phone-list {
+  border: var(--edge) solid;
+  border-color: #fff #555 #555 #fff;
+  overflow-y: auto;
+  scrollbar-color: #555 var(--grey);
+  height: min(11em, 32dvh);
+  min-height: 3em;
+  padding: 0.375em;
+}
+.dos-dialog .phone-list button {
+  border: 0;
+  padding: 0.0625em 0.125em;
+}
+.dos-dialog .phone-list b {
+  font-weight: normal;
+  display: inline-block;
+  width: 1em;
+  text-align: right;
+}
+.dos-dialog .phone-list button[aria-pressed='true'] {
+  background: #000;
+  color: white;
+}
+.dos-dialog .phone-list button:focus-visible {
+  color: #ff5;
+}
+.dos-dialog .phone-list span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 0.375em;
+}
+.dos-dialog .phone-fields {
+  display: grid;
+  grid-template-columns: 1fr 1.75fr 4em;
+  gap: 0.5em;
+  margin-bottom: 0.5em;
+}
+.dos-dialog label {
+  min-width: 0;
+  color: white;
+}
+.dos-dialog input,
+.dos-dialog select {
+  display: block;
+  margin-top: 0.125em;
+  min-width: 0;
+  width: 100%;
+  height: 1.375em;
+  border: var(--edge) solid;
+  border-color: var(--inset);
+  padding: 0 0.25em;
+  background: var(--blue);
+  color: #fff;
+  caret-color: #ff5;
+}
+.dos-dialog :is(input, select):focus {
+  outline: none;
+  color: #ff5;
+  background: #000;
+}
+.dos-dialog .phone-commands {
+  display: grid;
+  grid-template-columns: 1.7fr 1fr 1.3fr 0.7fr;
+  align-items: stretch;
+  gap: 0.5em;
+}
+.dos-dialog .phone-commands button {
+  padding-inline: 0.25em;
+}
+.dos-dialog .phone-step {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.dos-dialog .phone-dial {
+  background: #0a0;
+  color: #ff5;
+}
+.dos-dialog .phone-hint,
+.dos-dialog .phone-error {
+  text-align: center;
+  color: #333;
+  line-height: 1.25;
+  padding: 0.125em 0;
+}
+.dos-dialog .phone-error {
+  background: #a00;
+  color: white;
+}
+@media (max-width: 540px) {
+  .dos-dialog {
+    --u: 1px;
+  }
+  .dos-dialog .phone-columns {
+    grid-template-columns: 35% 45% 20%;
+  }
+  .dos-dialog .phone-labels span {
+    padding-inline: 0;
+  }
+  .dos-dialog .phone-commands {
+    grid-template-columns: 1fr 1.25fr 0.75fr;
+    gap: 0.25em;
+  }
+  .dos-dialog .phone-step {
+    grid-column: 1/-1;
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .dos-dialog .phone-hint span {
+    display: none;
+  }
+  .dos-dialog .phone-list span {
+    padding-inline: 0.125em;
+  }
+  .dos-dialog .phone-fields {
+    grid-template-columns: 1fr 3.5em;
+  }
+  .dos-dialog .phone-fields label:first-child {
+    grid-column: 1/-1;
+  }
+}
+@media (pointer: coarse) {
+  .dos-dialog button,
+  .dos-dialog input,
+  .dos-dialog select {
+    min-height: 2em;
+  }
+}
+.dos-dialog .dos-find {
+  display: block;
+  padding: 0.75em;
+  color: #000;
+}
+.dos-dialog .dos-find input {
+  margin-top: 0.375em;
+}
+.dos-dialog .dos-find input::selection {
+  color: #000;
+  background: #ff5;
+}
+.dos-dialog .dos-find-error {
+  background: #a00;
+  color: #fff;
+  text-align: center;
+  padding: 0.25em;
+}

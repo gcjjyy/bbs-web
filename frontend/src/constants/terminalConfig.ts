@@ -15,5 +15,6 @@ export const SMART_MOUSE_BORDER: number = 2
 export const DISPLAYS = ['VGA', 'ACI', 'HERCULES'] as const
 
 // Default selected font
-export const DEFAULT_FONT: string = 'NeoDunggeunmo'
+export const DEFAULT_FONT = 'IyagiGGC'
+export const SECONDARY_FONT = 'NeoDunggeunmo'
 export const BOX_DRAWING_FONT: string = 'IyagiGGC'

@@ -166,7 +166,6 @@ export default function ScreenSurface({
           {selection && highlight(selection)}
         </div>
       </div>
-      <div ref={box} className="smart-mouse-box" />
     </>
   )
 }

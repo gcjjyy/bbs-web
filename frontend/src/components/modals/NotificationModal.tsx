@@ -1,4 +1,4 @@
-import { Modal, Button } from 'react-bootstrap'
+import DosDialog from './DosDialog'
 
 interface NotificationModalProps {
   onExited?: () => void
@@ -16,26 +16,14 @@ function NotificationModal({
   onClose
 }: NotificationModalProps) {
   return (
-    <Modal
-      onExited={onExited}
-      show={show}
-      size="sm"
-      backdrop="static"
-      centered
-      onHide={onClose}
-      restoreFocus={false}
-    >
-      <Modal.Header>{title}</Modal.Header>
-      <Modal.Body
-        className="text-center m-4"
-        style={{ whiteSpace: 'pre-line' }}
-      >
-        {text}
-      </Modal.Body>
-      <div className="text-center m-3">
-        <Button onClick={onClose}>확인</Button>
+    <DosDialog title={title} onExited={onExited} show={show} onHide={onClose}>
+      <div className="dos-message">{text}</div>
+      <div className="dos-actions">
+        <button type="button" autoFocus onClick={onClose}>
+          확인 <kbd aria-hidden="true">Enter</kbd>
+        </button>
       </div>
-    </Modal>
+    </DosDialog>
   )
 }
 

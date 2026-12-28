@@ -1,0 +1,91 @@
+.dos-dialog:has(.help-sheet) {
+  --cols: 624;
+}
+.dos-dialog:has(.help-sheet) .modal-content {
+  container-type: inline-size;
+}
+.dos-dialog:has(.help-sheet) .dos-title {
+  padding: 0;
+  border: 0;
+}
+.help-sheet {
+  background: #000;
+  color: var(--grey);
+  padding: 0.5em;
+  height: min(18.5em, 100dvh - 7em);
+  overflow: auto;
+  scrollbar-color: #555 #000;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.help-sheet h2 {
+  display: inline-block;
+  margin: 0 0 0.5em;
+  border: var(--edge) solid var(--grey);
+  padding: 0.125em 1em;
+  color: white;
+  font: inherit;
+}
+.help-row {
+  display: grid;
+  grid-template-columns: 8em 12em 5.5em 1fr;
+}
+.help-row span:only-of-type {
+  grid-column: 2 / -1;
+}
+.dos-dialog .help-sheet kbd {
+  color: white;
+}
+.help-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  padding: 0.375em 0.5em;
+}
+.help-bar a {
+  background: #a00;
+  color: white;
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+}
+.help-bar a:is(:hover, :focus) {
+  text-decoration: underline;
+}
+.dos-dialog .help-bar button {
+  padding: 0 0.25em;
+  color: white;
+  background: #0a0;
+}
+.help-bar button.help-close {
+  background: #a0a;
+}
+.help-bar button.help-topic {
+  background: var(--blue);
+}
+.help-bar .help-topic:last-child {
+  background: #a50;
+}
+@container (width < 37em) {
+  .help-sheet {
+    height: min(38em, 100dvh - 8em);
+    line-height: 1.25;
+  }
+  .help-row {
+    grid-template-columns: 6.5em 1fr;
+  }
+  .help-bar {
+    flex-wrap: wrap;
+  }
+  .help-bar a {
+    flex-basis: 100%;
+    padding: 0.25em;
+  }
+  .help-bar button {
+    flex: 1;
+    min-height: 2.25em;
+  }
+  .help-bar .help-topic {
+    display: none;
+  }
+}

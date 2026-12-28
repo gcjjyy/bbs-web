@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import {
   CANVAS_WIDTH,
+  CANVAS_HEIGHT,
   FONT_WIDTH,
   FONT_HEIGHT,
   SCREEN_WIDTH,
@@ -10,7 +11,6 @@ import {
   clearPage,
   clearScrollback,
   eraseCells,
-  getPageBackground,
   isWideCharacter,
   moveViewport,
   publishScreen,
@@ -111,23 +111,25 @@ export const moveCommandInputPosition = (
   const bcr = terminalRef.current.getBoundingClientRect()
 
   terminalState.rate = bcr.width / CANVAS_WIDTH || 1
+  terminalState.rateY = bcr.height / CANVAS_HEIGHT || terminalState.rate
   if (!commandRef.current) return
   const scaledCursorX = terminalState.cursor.x * FONT_WIDTH * terminalState.rate
   const scaledCursorY =
-    terminalState.cursor.y * FONT_HEIGHT * terminalState.rate
+    terminalState.cursor.y * FONT_HEIGHT * terminalState.rateY
 
   const tmLeft = bcr.left + window.pageXOffset
   const tmTop = bcr.top + window.pageYOffset
-  const cmLeft = tmLeft + scaledCursorX
-  const cmTop = tmTop + scaledCursorY - (20 - 16 * terminalState.rate) / 2
+  // A zoomed canvas can extend outside its horizontal scroll area. Keep the
+  // IME anchor on screen so the hidden textarea never widens the document.
+  const cmLeft = Math.max(
+    0,
+    Math.min(window.innerWidth - 1, tmLeft + scaledCursorX)
+  )
+  const cmTop = tmTop + scaledCursorY - (20 - 16 * terminalState.rateY) / 2
 
   commandRef.current.style.left = `${cmLeft}px`
   commandRef.current.style.top = `${cmTop}px`
   commandRef.current.style.fontSize = `${16 * terminalState.rate}px`
-}
-
-const updatePageColor = (): void => {
-  document.body.style.backgroundColor = terminalState.COLOR[getPageBackground()]
 }
 
 const eraseLine = (y: number, mode: number): void => {
@@ -145,7 +147,6 @@ const eraseDisplay = (mode: number): void => {
   const { cursor, attr } = terminalState
   if (mode === 2) {
     clearPage(attr.backgroundColor)
-    updatePageColor()
     // Legacy BBS menus expect a full clear to home the cursor as well.
     cursor.x = 0
     cursor.y = 0
@@ -412,7 +413,6 @@ export const redrawTerminal = (
   commandRef: CommandRef,
   force = true
 ): void => {
-  if (force) updatePageColor()
   renderScreen(force)
   moveCommandInputPosition(terminalRef, commandRef)
   rebuildSmartMouse(smartMouseBoxRef)

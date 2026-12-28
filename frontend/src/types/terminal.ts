@@ -36,6 +36,7 @@ export interface TerminalState {
   io: Socket | null
   ctx2d: CanvasRenderingContext2D | null
   rate: number
+  rateY: number
   selectedDisplay: string
   selectedFont: string
   escape: string | null

@@ -14,7 +14,6 @@
   },
   "dependencies": {
     "bootstrap": "^5.3.9",
-    "bootstrap-icons": "^1.13.1",
     "browser-cookies": "^1.2.0",
     "copy-to-clipboard": "^3.3.3",
     "debug": "^4.3.6",

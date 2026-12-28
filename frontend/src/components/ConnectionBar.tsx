@@ -1,75 +1,93 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { ConnectionState } from '../terminal/network'
-import {
-  getScrollOffset,
-  getScrollbackLength,
-  subscribeScreen
-} from '../terminal/screen'
+import { getScrollOffset, subscribeScreen } from '../terminal/screen'
 
-function Clock({ since }: { since: number }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  const s = Math.max(0, Math.floor((now - since) / 1000))
-  return (
-    <time title="접속 시간">
-      {[Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60]
-        .map((n) => String(n).padStart(2, '0'))
-        .join(':')}
-    </time>
-  )
-}
+const two = (value: number) => String(value).padStart(2, '0')
 
 interface Props {
   state: ConnectionState
+  hangul: boolean
+  address: string
   retry: () => void
-  scroll: (lines: number) => void
+  onHostChange: () => void
+  onCopy: () => void
+  onLive: () => void
+  onHelp: () => void
 }
 
-export default function ConnectionBar({ state, retry, scroll }: Props) {
+export default function ConnectionBar({
+  state,
+  hangul,
+  address,
+  retry,
+  onHostChange,
+  onCopy,
+  onLive,
+  onHelp
+}: Props) {
   const offset = useSyncExternalStore(subscribeScreen, getScrollOffset)
-  const length = useSyncExternalStore(subscribeScreen, getScrollbackLength)
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const seconds =
+    state.phase === 'online'
+      ? Math.max(0, Math.floor((now.getTime() - state.since) / 1000))
+      : 0
+  const disconnected = state.phase === 'offline' || state.phase === 'error'
+
   return (
     <div className="connection-bar">
-      <span className={'led ' + state.phase} />
-      <span role="status" className="connection-label">
-        {state.phase === 'online'
-          ? `${state.target.addr}:${state.target.port}`
-          : state.phase === 'connecting'
-            ? '연결 중…'
-            : state.phase === 'error'
-              ? state.message
-              : '접속 종료'}
+      <span title="최근 입력 문자">{hangul ? '<한글>-2' : '<영문>-2'}</span>
+      <span className={'lamps ' + state.phase} aria-hidden="true">
+        <i />
+        <i />
       </span>
-      {state.phase === 'online' && <Clock since={state.since} />}
-      {(state.phase === 'offline' || state.phase === 'error') && (
-        <button aria-label="재접속" onClick={retry}>
-          <i className="bi bi-arrow-clockwise" /> 재접속
+      {disconnected ? (
+        <button
+          onClick={retry}
+          aria-label="재접속"
+          title={state.phase === 'error' ? state.message : '접속 종료'}
+        >
+          다시 걸기
+        </button>
+      ) : state.phase === 'online' ? (
+        <time title="접속 시간">
+          연결 {Math.floor(seconds / 60)}:{two(seconds % 60)}
+        </time>
+      ) : (
+        <button onClick={onHelp}>F1-도움말</button>
+      )}
+      <span className="charset" title="EUC-KR 확장 완성형 (CP949)">
+        KS5601 완성
+      </span>
+      <button
+        className="dial-target"
+        aria-label="호스트 변경"
+        title={address}
+        onClick={onHostChange}
+      >
+        <span role="status">
+          {state.phase === 'connecting' ? '연결 중' : address || '전화 걸기'}
+        </span>
+      </button>
+      {offset ? (
+        <button title="현재 화면으로 돌아가기" onClick={onLive}>
+          현재 ↓{offset}
+        </button>
+      ) : (
+        <button
+          aria-label="화면 갈무리"
+          title="갈무리 (Alt+L)"
+          onClick={onCopy}
+        >
+          갈무리 끝
         </button>
       )}
-      <div className="history-buttons">
-        {offset > 0 && (
-          <button onClick={() => scroll(-Infinity)}>↓ 현재 ({offset})</button>
-        )}
-        <button
-          aria-label="이전 화면"
-          title="이전 화면 (Shift+PgUp)"
-          disabled={offset === length}
-          onClick={() => scroll(32)}
-        >
-          <i className="bi bi-chevron-up" />
-        </button>
-        <button
-          aria-label="다음 화면"
-          title="다음 화면 (Shift+PgDn)"
-          disabled={!offset}
-          onClick={() => scroll(-32)}
-        >
-          <i className="bi bi-chevron-down" />
-        </button>
-      </div>
+      <time>
+        {now.getHours()}:{two(now.getMinutes())}:{two(now.getSeconds())}
+      </time>
     </div>
   )
 }

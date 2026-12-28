@@ -4,7 +4,7 @@ import {
   SMART_MOUSE_BORDER,
   SCREEN_HEIGHT
 } from '../constants/terminalConfig'
-import { getScrollOffset, getVisibleRow } from './screen'
+import { getScrollOffset, getRowText } from './screen'
 import { terminalState } from './state'
 import type { SmartMousePattern, SmartMouseLink } from '../types/terminal'
 import type { RefObject } from 'react'
@@ -61,21 +61,10 @@ export const scheduleSmartMouseRebuild = (box: SmartMouseRef): void => {
 }
 
 const findLinks = (y: number): SmartMouseLink[] => {
-  // Regex indexes are UTF-16 offsets. Build a map to the actual terminal
-  // columns so that Korean text and font fallback never skew a hit box.
-  const { cells } = getVisibleRow(y)
-  let text = ''
-  const columns: number[] = []
-  for (let x = 0; x < cells.length; x++) {
-    const glyph = cells[x].text
-    for (let i = 0; i < glyph.length; i++) columns.push(x)
-    text += glyph
-  }
-  columns.push(cells.length)
-  text = text.trimEnd()
+  const { text, columns } = getRowText(y)
   if (!text) return []
 
-  const rate = terminalState.rate
+  const { rate, rateY } = terminalState
   const candidates: SmartMouseLink[] = []
   for (const { pattern, captureOnly } of SMART_MOUSE_PATTERNS) {
     for (const match of text.matchAll(pattern)) {
@@ -86,9 +75,9 @@ const findLinks = (y: number): SmartMouseLink[] => {
         command,
         px: {
           x: columns[start] * FONT_WIDTH * rate,
-          y: y * FONT_HEIGHT * rate,
+          y: y * FONT_HEIGHT * rateY,
           width: (columns[end] - columns[start]) * FONT_WIDTH * rate,
-          height: FONT_HEIGHT * rate
+          height: FONT_HEIGHT * rateY
         }
       })
     }

@@ -1,5 +1,4 @@
 import 'bootstrap/dist/css/bootstrap.min.css'
-import 'bootstrap-icons/font/bootstrap-icons.css'
 import './App.css'
 import cookies from 'browser-cookies'
 import copy from 'copy-to-clipboard'
@@ -12,7 +11,7 @@ import {
   type KeyboardEvent
 } from 'react'
 import {
-  BOX_DRAWING_FONT,
+  SECONDARY_FONT,
   DEFAULT_FONT,
   DISPLAYS
 } from './constants/terminalConfig'
@@ -20,12 +19,15 @@ import Navigation, { type Zoom } from './components/Navigation'
 import ScreenSurface, { type Selection } from './components/ScreenSurface'
 import TerminalInput from './components/TerminalInput'
 import ConnectionBar from './components/ConnectionBar'
+import Startup from './components/Startup'
+import Help from './components/Help'
 import KeyBar from './components/KeyBar'
 import {
   DownloadModal,
   UploadModal,
   NotificationModal,
   FileSelectModal,
+  FindModal,
   HostModal
 } from './components/modals'
 import {
@@ -35,6 +37,10 @@ import {
 } from './terminal/state'
 import { rebuildSmartMouse } from './terminal/smartMouse'
 import {
+  clearScrollback,
+  findScreenText,
+  normalizeSelection,
+  publishScreen,
   getVisibleText,
   getSelectedText,
   getScrollOffset
@@ -66,6 +72,25 @@ import { getTerminalCanvasFont } from './utils/terminalFont'
 
 function App() {
   const [notification, notify] = useState<{ title: string; text: string }>()
+  const [intro, setIntro] = useState<'boot' | 'about' | null>('boot')
+  const [finding, setFinding] = useState(false)
+  const [help, setHelp] = useState<1 | 2>()
+  const [font, setFont] = useState(() =>
+    cookies.get('font') === SECONDARY_FONT ? SECONDARY_FONT : DEFAULT_FONT
+  )
+  const [hangul, setHangul] = useState(false)
+  const [autoHide, setAutoHide] = useState(
+    () => cookies.get('autoHide') === 'on'
+  )
+  const [keyMedia] = useState(() =>
+    window.matchMedia?.('(pointer: coarse), (max-width: 600px)')
+  )
+  const [keys, setKeys] = useState(keyMedia?.matches ?? true)
+  useEffect(() => {
+    const sync = () => setKeys(keyMedia.matches)
+    keyMedia?.addEventListener('change', sync)
+    return () => keyMedia?.removeEventListener('change', sync)
+  }, [keyMedia])
   const [hostDialog, setHostDialog] = useState(false)
   const [config, setConfig] = useState<BBSConfig>()
   const [target, setTarget] = useState<BBSTarget>()
@@ -98,6 +123,46 @@ function App() {
   const transfer = useZmodem(showNotification, focus)
   const { state } = transfer
 
+  const destination = target ?? config
+  const address = destination ? `${destination.addr}:${destination.port}` : ''
+  const online = connection.phase === 'online'
+  const modalOpen = !!(
+    notification ||
+    hostDialog ||
+    finding ||
+    help ||
+    state.rzDiag ||
+    state.szDiag ||
+    state.szFileSelectDiag ||
+    state.isActive
+  )
+
+  useEffect(() => {
+    if (!intro) return
+    if (modalOpen) {
+      setIntro(null)
+      return
+    }
+    const dismiss = (event: globalThis.KeyboardEvent) => {
+      if (
+        intro === 'about' ||
+        (online && ['Enter', 'Escape', ' '].includes(event.key))
+      ) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        focus()
+      }
+      setIntro(null)
+    }
+    const timer =
+      intro === 'boot' ? setTimeout(() => setIntro(null), 2000) : undefined
+    window.addEventListener('keydown', dismiss, true)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('keydown', dismiss, true)
+    }
+  }, [intro, modalOpen, focus, online])
+
   const scroll = useCallback((lines: number) => {
     select(null)
     scrollTerminal(lines, canvas, box, input)
@@ -120,7 +185,7 @@ function App() {
 
   const restoreFocus = () => {
     requestAnimationFrame(() => {
-      if (!document.querySelector('.modal.show') && !transfer.isZmodemActive())
+      if (!document.querySelector('.modal') && !transfer.isZmodemActive())
         focus()
     })
   }
@@ -137,36 +202,49 @@ function App() {
     resetInput()
     resetTerminalState()
     redrawTerminal(canvas, box, input)
-    setupNetwork(canvas, box, input, focus, next, {
-      onReset: resetInput,
-      isTransferring: transfer.isZmodemActive,
-      onState: (value) => {
-        setConnection(value)
-        if (value.phase === 'online') setTarget(value.target)
+    setupNetwork(
+      canvas,
+      box,
+      input,
+      () => {
+        if (!document.querySelector('.modal, .menu-open')) focus()
       },
-      beforeWrite: () => {
-        // Briefly blend the previous frame into the new one in CRT mode.
-        const layer = ghost.current
-        if (
-          !layer ||
-          !canvas.current ||
-          window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        )
-          return
-        if (layer.getAnimations().length) return
-        layer.getContext('2d')?.drawImage(canvas.current, 0, 0)
-        layer.animate([{ opacity: 0.24 }, { opacity: 0 }], 140)
+      next,
+      {
+        onReset: resetInput,
+        isTransferring: transfer.isZmodemActive,
+        onState: (value) => {
+          setConnection(value)
+          if (value.phase === 'online') setTarget(value.target)
+        },
+        beforeWrite: () => {
+          // Briefly blend the previous frame into the new one in CRT mode.
+          const layer = ghost.current
+          if (
+            !layer ||
+            !canvas.current ||
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          )
+            return
+          if (layer.getAnimations().length) return
+          layer.getContext('2d')?.drawImage(canvas.current, 0, 0)
+          layer.animate([{ opacity: 0.24 }, { opacity: 0 }], 140)
+        }
       }
-    })
+    )
   }
 
   useLayoutEffect(() => {
+    terminalState.selectedFont = font
+    cookies.set('font', font, { expires: 365 })
+    if (terminalState.ctx2d)
+      terminalState.ctx2d.font = getTerminalCanvasFont(font)
     terminalState.selectedDisplay = display
     initializeColors(display)
     cookies.set('display', display, { expires: 365 })
     if (canvas.current === terminalState.ctx2d?.canvas)
       redrawTerminal(canvas, box, input)
-  }, [display])
+  }, [display, font])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -183,12 +261,12 @@ function App() {
       return () => controller.abort()
     }
     terminalState.ctx2d = ctx
-    ctx.font = getTerminalCanvasFont(DEFAULT_FONT)
+    ctx.font = getTerminalCanvasFont(font)
     ctx.textBaseline = 'top'
     setupTerminalInputOverlay(overlay.current)
     if (document.fonts) {
       Promise.allSettled(
-        [DEFAULT_FONT, BOX_DRAWING_FONT].map((name) =>
+        [DEFAULT_FONT, SECONDARY_FONT].map((name) =>
           document.fonts.load(getTerminalCanvasFont(name))
         )
       ).then(() => {
@@ -205,6 +283,13 @@ function App() {
         ? new ResizeObserver(resize)
         : undefined
     if (canvas.current) observer?.observe(canvas.current)
+    canvas.current?.closest('.viewport')?.addEventListener(
+      'scroll',
+      () => {
+        moveCommandInputPosition(canvas, input)
+      },
+      { signal }
+    )
     window.addEventListener('resize', resize, { signal })
     window.addEventListener('beforeunload', disconnectSocket, { signal })
     document.addEventListener(
@@ -239,10 +324,22 @@ function App() {
     focus()
   }
 
-  const copyScreen = () => {
-    const text = selection
+  const screenText = () =>
+    selection
       ? getSelectedText(selection.start, selection.end)
       : getVisibleText()
+
+  const saveScreen = () => {
+    const link = document.createElement('a')
+    const file = new Blob([screenText()], { type: 'text/plain;charset=utf-8' })
+    link.href = URL.createObjectURL(file)
+    link.download = 'iyagi.txt'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  }
+
+  const copyScreen = () => {
+    const text = screenText()
     showNotification(
       '갈무리',
       copy(text)
@@ -330,57 +427,127 @@ function App() {
   }
 
   return (
-    <main className={fullscreen ? 'expanded' : ''} data-zoom={zoom}>
-      <Navigation
-        display={display}
-        zoom={zoom}
-        crt={crt}
-        fullscreen={fullscreen}
-        selected={!!selection}
-        onDisplaySelect={(value) => {
-          setDisplay(value)
-          focus()
-        }}
-        onZoom={(value) => {
-          setZoom(value)
-          focus()
-        }}
-        onCrt={() => {
-          cookies.set('crt', crt ? 'off' : 'on', { expires: 365 })
-          setCrt(!crt)
-          focus()
-        }}
-        onFullscreen={toggleFullscreen}
-        onCopyToClipboard={copyScreen}
-        onHostChange={() => setHostDialog(true)}
-      />
+    <main data-zoom={zoom} data-auto-hide={autoHide}>
       <section className="console-shell" aria-label="터미널">
-        <ScreenSurface
-          canvas={canvas}
-          overlay={overlay}
-          ghost={ghost}
-          box={box}
-          selection={selection}
-          select={select}
-          focus={focus}
-          crt={crt}
-          scroll={scroll}
-        />
+        <div className="communication-screen">
+          <Navigation
+            blocked={modalOpen || intro === 'about'}
+            focus={focus}
+            keys={keys}
+            autoHide={autoHide}
+            font={font}
+            online={online}
+            onKeys={() => setKeys(!keys)}
+            onAutoHide={() => {
+              cookies.set('autoHide', autoHide ? 'off' : 'on', { expires: 365 })
+              setAutoHide(!autoHide)
+            }}
+            onFont={setFont}
+            onHelp={(page = 1) => setHelp(page)}
+            onAbout={() => setIntro('about')}
+            onConnection={() =>
+              showNotification(
+                '모뎀 상태',
+                [
+                  address,
+                  online
+                    ? '연결'
+                    : connection.phase === 'connecting'
+                      ? '연결 중'
+                      : connection.phase === 'error'
+                        ? connection.message
+                        : '접속 종료',
+                  '80열 33행  /  ZMODEM'
+                ].join('\n')
+              )
+            }
+            onEncoding={() =>
+              showNotification(
+                '한글 종류',
+                'KS5601 완성형 (CP949)\n한글 전환은 기기의 한/영 글쇠를 쓰세요.'
+              )
+            }
+            onToggleConnection={() => {
+              if (!online) return connect(target)
+              disconnectSocket()
+              resetInput()
+              setConnection({ phase: 'offline' })
+            }}
+            onScroll={scroll}
+            onSave={saveScreen}
+            onFind={() => setFinding(true)}
+            onClear={() => {
+              live()
+              clearScrollback()
+              publishScreen()
+            }}
+            display={display}
+            zoom={zoom}
+            crt={crt}
+            fullscreen={fullscreen}
+            selected={!!selection}
+            onDisplaySelect={(value) => {
+              setDisplay(value)
+              focus()
+            }}
+            onZoom={(value) => {
+              setZoom(value)
+              focus()
+            }}
+            onCrt={() => {
+              cookies.set('crt', crt ? 'off' : 'on', { expires: 365 })
+              setCrt(!crt)
+              focus()
+            }}
+            onFullscreen={toggleFullscreen}
+            onCopyToClipboard={copyScreen}
+            onHostChange={() => setHostDialog(true)}
+          />
+          <ScreenSurface
+            canvas={canvas}
+            overlay={overlay}
+            ghost={ghost}
+            box={box}
+            selection={selection}
+            select={select}
+            focus={focus}
+            crt={crt}
+            scroll={scroll}
+          />
+          {intro && !modalOpen && (
+            <Startup
+              address={address}
+              online={online}
+              about={intro === 'about'}
+              onClose={() => {
+                setIntro(null)
+                focus()
+              }}
+            />
+          )}
+        </div>
         <ConnectionBar
           state={connection}
+          address={address}
+          hangul={hangul}
           retry={() => connect(target)}
-          scroll={(lines) => {
-            scroll(lines)
+          onHostChange={() => setHostDialog(true)}
+          onHelp={() => setHelp(1)}
+          onCopy={copyScreen}
+          onLive={() => {
+            live()
             focus()
           }}
         />
-        <KeyBar ctrl={ctrl} press={press} />
+        {keys && <KeyBar ctrl={ctrl} press={press} />}
       </section>
+      <div ref={box} className="smart-mouse-box" />
       <TerminalInput
         commandRef={input}
-        disabled={connection.phase !== 'online' || state.isActive}
+        disabled={!online || state.isActive || intro === 'about'}
         onCommandBlur={() => tracker.flushPendingHangul()}
         onCommandInput={(field, composing, type) => {
+          if (field.value) setHangul(/[ㄱ-ㅎㅏ-ㅣ가-힣]$/.test(field.value))
           if (
             ctrl &&
             !composing &&
@@ -395,6 +562,7 @@ function App() {
           tracker.input(field, composing, type)
         }}
         onCompositionStart={() => {
+          setHangul(true)
           live()
           tracker.compositionStart()
         }}
@@ -406,11 +574,24 @@ function App() {
           sendTerminalInput(normalizePastedText(text))
         }}
       />
-      <footer>
-        <span>휠로 이전 화면 보기 · 드래그로 영역 선택</span>
-        <a href="mailto:gcjjyy@gmail.com">© 2019 QuickBASIC</a>
-      </footer>
-
+      <FindModal
+        show={finding}
+        onHide={() => setFinding(false)}
+        onExited={restoreFocus}
+        onFind={(query) => {
+          const match = findScreenText(query, selection?.end)
+          if (!match) return false
+          if (match.scroll) scroll(match.scroll)
+          select(normalizeSelection(match.start, match.end))
+          return true
+        }}
+      />
+      <Help
+        show={!!help}
+        initialPage={help}
+        onHide={() => setHelp(undefined)}
+        onExited={restoreFocus}
+      />
       <DownloadModal
         onExited={restoreFocus}
         show={state.rzDiag}

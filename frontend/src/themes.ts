@@ -6,20 +6,20 @@ export type ThemeMap = Record<ThemeName, ThemeColors>
 const THEMES: ThemeMap = {
   VGA: [
     '#000000', // Black
-    '#000080', // Blue
-    '#008000', // Green
-    '#008080', // Cyan
-    '#800000', // Red
-    '#800080', // Magenta
-    '#804000', // Brown
-    '#808080', // Light gray
-    '#404040', // Gray
-    '#4040ff', // Light blue
-    '#40ff40', // Light green
-    '#40ffff', // Light cyan
-    '#ff4040', // Light red
-    '#ff40ff', // Light magenta
-    '#ffff40', // Yellow
+    '#0000a8', // Blue
+    '#00a800', // Green
+    '#00a8a8', // Cyan
+    '#a80000', // Red
+    '#a800a8', // Magenta
+    '#a85400', // Brown
+    '#a8a8a8', // Light gray
+    '#545454', // Gray
+    '#5454fc', // Light blue
+    '#54fc54', // Light green
+    '#54fcfc', // Light cyan
+    '#fc5454', // Light red
+    '#fc54fc', // Light magenta
+    '#fcfc54', // Yellow
     '#ffffff' // White
   ],
   ACI: [
@@ -43,14 +43,14 @@ const THEMES: ThemeMap = {
   HERCULES: [
     '#000000',
     '#000000',
-    '#808080',
-    '#808080',
-    '#808080',
-    '#808080',
-    '#808080',
+    '#a8a8a8',
+    '#a8a8a8',
+    '#a8a8a8',
+    '#a8a8a8',
+    '#a8a8a8',
     '#a0a0a0',
     '#a0a0a0',
-    '#808080',
+    '#a8a8a8',
     '#a0a0a0',
     '#a0a0a0',
     '#a0a0a0',

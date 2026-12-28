@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 import { redrawTerminal, scrollTerminal, write } from './emulation'
 import {
   MAX_SCROLLBACK_LINES,
+  findScreenText,
   getCellAtPoint,
   getScrollOffset,
   getScrollbackLength,
@@ -137,4 +138,18 @@ test('scrolling hides the live cursor and composing text', () => {
   } finally {
     setupTerminalInputOverlay(null)
   }
+})
+
+test('find follows wide characters and wraps through older BBS screens', () => {
+  output('옛날 게시판\x1b[2J지금 게시판 / 게시판')
+  const first = findScreenText('게시판')!
+  expect(first.start).toEqual({ x: 5, y: 0 })
+  expect(first.scroll).toBe(0)
+  const second = findScreenText('게시판', first.end)!
+  expect(second.start.x).toBe(14)
+  const previous = findScreenText('게시판', second.end)!
+  expect(previous.scroll).toBe(1)
+  scroll(previous.scroll)
+  expect(getSelectedText(previous.start, previous.end)).toBe('게시판')
+  expect(findScreenText('없는 글')).toBeUndefined()
 })

@@ -1,5 +1,4 @@
 import {
-  DEFAULT_FONT,
   FONT_HEIGHT,
   FONT_WIDTH,
   SCREEN_HEIGHT,
@@ -84,7 +83,9 @@ export const renderTerminalInputOverlay = (): void => {
     ctx.fillStyle = colors.background
     ctx.fillRect(px, py, charWidth * FONT_WIDTH, FONT_HEIGHT)
     ctx.fillStyle = colors.text
-    ctx.font = getTerminalCanvasFont(getTerminalFontForChar(ch))
+    ctx.font = getTerminalCanvasFont(
+      getTerminalFontForChar(ch, terminalState.selectedFont)
+    )
     ctx.textBaseline = 'top'
     ctx.fillText(ch, px, py)
     ctx.fillRect(px, py + FONT_HEIGHT - 1, charWidth * FONT_WIDTH, 1)
@@ -124,7 +125,7 @@ export const setupTerminalInputOverlay = (
   if (overlayCanvas) {
     const ctx = overlayCanvas.getContext('2d')
     if (ctx) {
-      ctx.font = getTerminalCanvasFont(DEFAULT_FONT)
+      ctx.font = getTerminalCanvasFont(terminalState.selectedFont)
       ctx.textBaseline = 'top'
     }
   }

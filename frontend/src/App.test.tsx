@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { vi } from 'vitest'
 import App from './App'
-import { putCharacter } from './terminal/screen'
+import { getVisibleText, putCharacter } from './terminal/screen'
 import { resetTerminalState, terminalState } from './terminal/state'
 
 const { sendTerminalInputMock, setTerminalCompositionMock } = vi.hoisted(
@@ -321,4 +321,73 @@ test('the host dialog restores focus after the modal finishes closing', async ()
   await waitFor(() =>
     expect(screen.getByLabelText('터미널 입력')).toHaveFocus()
   )
+})
+
+test('F10 opens the menu during startup without sending keys to the BBS', async () => {
+  render(<App />)
+  const input = screen.getByLabelText('터미널 입력')
+  expect(screen.getByText('셈틀통신 이야기 5,3')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '도스박물관' })).toBeVisible()
+
+  fireEvent.keyDown(input, { key: 'F10' })
+  expect(screen.queryByText('셈틀통신 이야기 5,3')).toBeNull()
+  expect(screen.getByRole('menu', { name: '도스박물관' })).toBeVisible()
+  const press = (key: string) =>
+    fireEvent.keyDown(document.activeElement!, { key })
+  press('ArrowRight')
+  press('ArrowRight')
+  expect(screen.getByRole('menu', { name: '특수기능' })).toBeVisible()
+  press('ArrowDown')
+  press('ArrowDown')
+  press('ArrowDown')
+  expect(screen.getByText('전화 걸기').closest('button')).toHaveFocus()
+  press('Enter')
+  expect(await screen.findByRole('dialog', { name: '전화 걸기' })).toBeVisible()
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(sendTerminalInputMock).not.toHaveBeenCalled()
+})
+
+test('F1 and PgDn open help and Esc restores the input without sending text', async () => {
+  render(<App />)
+  const input = screen.getByLabelText('터미널 입력')
+  fireEvent.keyDown(input, { key: 'F1' })
+  expect(await screen.findByText('이야기 통신 화면')).toBeVisible()
+  fireEvent.keyDown(document.activeElement!, { key: 'PageDown' })
+  expect(screen.getByText('파일 송수신 (ZMODEM)')).toBeVisible()
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape', code: 'Escape' })
+  await waitFor(() => expect(input).toHaveFocus())
+  expect(sendTerminalInputMock).not.toHaveBeenCalled()
+})
+
+test('changing the terminal font preserves live cells and input focus', () => {
+  render(<App />)
+  terminalState.cursor = { x: 10, y: 3 }
+  putCharacter(0, 0, '말', 2, terminalState.attr)
+  const changeFont = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: '한글' }))
+    fireEvent.click(screen.getByText(name))
+  }
+  changeFont('둥근모꼴')
+  expect(terminalState.ctx2d?.font).toContain('NeoDunggeunmo')
+  changeFont('이야기 굵은체')
+  expect(terminalState.ctx2d?.font).toContain('IyagiGGC')
+  expect(terminalState.cursor).toEqual({ x: 10, y: 3 })
+  expect(getVisibleText()).toContain('말')
+  expect(screen.getByLabelText('터미널 입력')).toHaveFocus()
+})
+
+test('the shortcut switch lets function keys reach the BBS while F10 still works', () => {
+  render(<App />)
+  const input = screen.getByLabelText('터미널 입력')
+  fireEvent.keyDown(input, { key: 'F1', isComposing: true })
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '자동' }))
+  fireEvent.click(screen.getByText('이야기 단축키'))
+  fireEvent.keyDown(input, { key: 'F1' })
+  expect(sendTerminalInputMock).toHaveBeenCalledWith('\x1bOP')
+  fireEvent.keyDown(input, { key: 'F10' })
+  expect(screen.getByRole('menu')).toBeVisible()
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape', code: 'Escape' })
+  expect(input).toHaveFocus()
+  expect(sendTerminalInputMock).toHaveBeenCalledTimes(1)
 })
