@@ -9,22 +9,19 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest",
-    "test:ci": "vitest run"
+    "test:ci": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "axios": "^1.7.7",
-    "bootstrap": "^4.6.0",
+    "bootstrap": "^5.3.9",
     "bootstrap-icons": "^1.13.1",
     "browser-cookies": "^1.2.0",
-    "buffer": "^6.0.3",
     "copy-to-clipboard": "^3.3.3",
     "debug": "^4.3.6",
-    "pretty-bytes": "^6.1.1",
     "react": "^19.2.3",
     "react-bootstrap": "^2.10.4",
     "react-dom": "^19.2.3",
-    "socket.io-client": "^4.7.5",
-    "web-vitals": "^4.2.3"
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.1",
@@ -36,7 +33,6 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^4.3.4",
     "jsdom": "^25.0.1",
-    "sass": "^1.77.8",
     "typescript": "^5.9.3",
     "vite": "^6.0.0",
     "vitest": "^3.2.7"

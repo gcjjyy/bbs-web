@@ -1,24 +1,26 @@
+import 'bootstrap/dist/css/bootstrap.min.css'
+import 'bootstrap-icons/font/bootstrap-icons.css'
 import './App.css'
-import './App.scss'
-import { Buffer } from 'buffer'
-import debugFactory from 'debug'
 import cookies from 'browser-cookies'
 import copy from 'copy-to-clipboard'
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
-  ChangeEvent,
+  useCallback,
   type KeyboardEvent
 } from 'react'
-import LoadingModal from './LoadingModal'
 import {
   BOX_DRAWING_FONT,
   DEFAULT_FONT,
   DISPLAYS
 } from './constants/terminalConfig'
-import Navigation from './components/Navigation'
-import TerminalCanvas from './components/TerminalCanvas'
+import Navigation, { type Zoom } from './components/Navigation'
+import ScreenSurface, { type Selection } from './components/ScreenSurface'
+import TerminalInput from './components/TerminalInput'
+import ConnectionBar from './components/ConnectionBar'
+import KeyBar from './components/KeyBar'
 import {
   DownloadModal,
   UploadModal,
@@ -26,24 +28,33 @@ import {
   FileSelectModal,
   HostModal
 } from './components/modals'
-import { terminalState, initializeColors, resetTerminalState } from './terminal/state'
-import { handleMouseMove, handleSmartMouseClick, rebuildSmartMouse } from './terminal/smartMouse'
+import {
+  terminalState,
+  initializeColors,
+  resetTerminalState
+} from './terminal/state'
+import { rebuildSmartMouse } from './terminal/smartMouse'
+import {
+  getVisibleText,
+  getSelectedText,
+  getScrollOffset
+} from './terminal/screen'
 import {
   getBackspaceInputSequence,
   moveCommandInputPosition,
-  replayTerminalHistory
+  redrawTerminal,
+  scrollTerminal
 } from './terminal/emulation'
 import {
   setupNetwork,
-  enterCommand,
   disconnectSocket,
   sendTerminalInput,
-  setDataInterceptor
+  setDataInterceptor,
+  type BBSConfig,
+  type BBSTarget,
+  type ConnectionState
 } from './terminal/network'
-import {
-  getTerminalKeySequence,
-  normalizePastedText
-} from './terminal/input'
+import { getTerminalKeySequence, normalizePastedText } from './terminal/input'
 import {
   setTerminalComposition,
   setupTerminalInputOverlay
@@ -53,357 +64,420 @@ import useZmodem from './hooks/useZmodem'
 import type { ThemeName } from './themes'
 import { getTerminalCanvasFont } from './utils/terminalFont'
 
-Buffer.from('anything', 'base64')
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-;(window as any).Buffer = (window as any).Buffer || Buffer
-
-const debug = debugFactory('bbs-web')
-
-const DEFAULT_BBS_HOST = 'bbsweb.oscc.kr'
-const DEFAULT_BBS_PORT = 9000
-
 function App() {
-  const [applyDiag, setApplyDiag] = useState<boolean>(false)
-
-  // Notification state
-  const [notiDiag, setNotiDiag] = useState<boolean>(false)
-  const [notiDiagTitle, setNotiDiagTitle] = useState<string>('')
-  const [notiDiagText, setNotiDiagText] = useState<string>('')
-
-  // Host change state
-  const [hostDiag, setHostDiag] = useState<boolean>(false)
-  const [bbsHost, setBbsHost] = useState<string>(DEFAULT_BBS_HOST)
-  const [bbsPort, setBbsPort] = useState<number>(DEFAULT_BBS_PORT)
-
-  // Refs
-  const terminalRef = useRef<HTMLCanvasElement>(null)
-  const inputOverlayRef = useRef<HTMLCanvasElement>(null)
-  const smartMouseBoxRef = useRef<HTMLDivElement>(null)
-  const commandRef = useRef<HTMLTextAreaElement>(null)
-  const fileToUploadRef = useRef<HTMLInputElement>(null)
-  const textInputRef = useRef(
-    createTextInputTracker(sendTerminalInput, setTerminalComposition)
+  const [notification, notify] = useState<{ title: string; text: string }>()
+  const [hostDialog, setHostDialog] = useState(false)
+  const [config, setConfig] = useState<BBSConfig>()
+  const [target, setTarget] = useState<BBSTarget>()
+  const [connection, setConnection] = useState<ConnectionState>({
+    phase: 'connecting'
+  })
+  const [selection, select] = useState<Selection | null>(null)
+  const [ctrl, setCtrl] = useState(false)
+  const [zoom, setZoom] = useState<Zoom>('fit')
+  const [crt, setCrt] = useState(() => cookies.get('crt') === 'on')
+  const [fullscreen, setFullscreen] = useState(false)
+  const [display, setDisplay] = useState<ThemeName>(
+    () => DISPLAYS.find((d) => d === cookies.get('display')) ?? 'VGA'
   )
 
-  // Notification handlers
-  const showNotification = (title: string, text: string): void => {
-    setNotiDiagTitle(title)
-    setNotiDiagText(text)
-    setNotiDiag(true)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const overlay = useRef<HTMLCanvasElement>(null)
+  const ghost = useRef<HTMLCanvasElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const focus = useCallback(
+    () => input.current?.focus({ preventScroll: true }),
+    []
+  )
+  const showNotification = useCallback(
+    (title: string, text: string) => notify({ title, text }),
+    []
+  )
+  const transfer = useZmodem(showNotification, focus)
+  const { state } = transfer
+
+  const scroll = useCallback((lines: number) => {
+    select(null)
+    scrollTerminal(lines, canvas, box, input)
+  }, [])
+  const live = () => {
+    if (getScrollOffset()) scroll(-Infinity)
+    else select(null)
   }
+  const [tracker] = useState(() =>
+    createTextInputTracker((text) => {
+      live()
+      sendTerminalInput(text)
+    }, setTerminalComposition)
+  )
 
-  const notiDiagClose = (): void => {
-    setNotiDiag(false)
-  }
-
-  // Focus command input
-  const focusCommand = (): void => {
-    commandRef.current?.focus()
-  }
-
-  // Browser-side ZMODEM hook
-  const zmodem = useZmodem(showNotification, focusCommand)
-
-  // Set up ZMODEM data interceptor
   useEffect(() => {
-    setDataInterceptor(zmodem.processIncomingData)
-    return () => {
-      setDataInterceptor(null)
-    }
-  }, [zmodem.processIncomingData])
+    setDataInterceptor(transfer.processIncomingData)
+    return () => setDataInterceptor(null)
+  }, [transfer.processIncomingData])
 
-  // Display/theme handling
-  const displaySelected = (display: string | null): void => {
-    if (display) {
-      terminalState.selectedDisplay = display
-      displayChanged(false)
-    }
+  const restoreFocus = () => {
+    requestAnimationFrame(() => {
+      if (!document.querySelector('.modal.show') && !transfer.isZmodemActive())
+        focus()
+    })
+  }
+  const resetInput = () => {
+    if (input.current) tracker.reset(input.current)
+    setCtrl(false)
+    select(null)
+    transfer.resetTransfer()
   }
 
-  const displayChanged = (isInitial: boolean = false): void => {
-    initializeColors(terminalState.selectedDisplay as ThemeName)
-    if (terminalState.ctx2d) {
-      terminalState.ctx2d.font = getTerminalCanvasFont(DEFAULT_FONT)
-    }
-    focusCommand()
-    cookies.set('display', terminalState.selectedDisplay, { expires: 365 })
-
-    if (!isInitial) {
-      setApplyDiag(true)
-      setTimeout(() => {
-        document.getElementsByTagName('body')[0].style.backgroundColor =
-          terminalState.COLOR[terminalState.attr.backgroundColor]
-        if (terminalRef.current) {
-          terminalRef.current.style.backgroundColor =
-            terminalState.COLOR[terminalState.attr.backgroundColor]
-        }
-        replayTerminalHistory(terminalRef, smartMouseBoxRef, commandRef)
-        setApplyDiag(false)
-        focusCommand()
-      }, 4000)
-    }
-  }
-
-  const setupTerminal = (): void => {
-    terminalState.selectedDisplay = cookies.get('display') ?? 'VGA'
-    document.fonts?.load(getTerminalCanvasFont(DEFAULT_FONT))
-    document.fonts?.load(getTerminalCanvasFont(BOX_DRAWING_FONT))
-
-    // Validate display value
-    if (!DISPLAYS.includes(terminalState.selectedDisplay)) {
-      terminalState.selectedDisplay = 'VGA'
-    }
-
-    if (terminalRef.current) {
-      terminalState.ctx2d = terminalRef.current.getContext('2d')
-      if (terminalState.ctx2d) {
-        initializeColors(terminalState.selectedDisplay as ThemeName)
-        terminalState.ctx2d.fillStyle = terminalState.COLOR[terminalState.attr.textColor]
-        terminalState.ctx2d.font = getTerminalCanvasFont(DEFAULT_FONT)
-        terminalState.ctx2d.textBaseline = 'top'
-      } else {
-        showNotification('초기화 오류', 'Canvas Context2D를 생성할 수 없습니다.')
-      }
-    }
-
-    displayChanged(true)
-  }
-
-  // Host change
-  const openHostModal = (): void => {
-    setHostDiag(true)
-  }
-
-  const closeHostModal = (): void => {
-    setHostDiag(false)
-    focusCommand()
-  }
-
-  const connectToHost = (host: string, port: number): void => {
-    setHostDiag(false)
-    setBbsHost(host)
-    setBbsPort(port)
+  const connect = (next?: BBSTarget) => {
+    setHostDialog(false)
+    setTarget(next)
+    resetInput()
     resetTerminalState()
-    setupNetwork(terminalRef, smartMouseBoxRef, commandRef, focusCommand, {
-      addr: host,
-      port
+    redrawTerminal(canvas, box, input)
+    setupNetwork(canvas, box, input, focus, next, {
+      onReset: resetInput,
+      isTransferring: transfer.isZmodemActive,
+      onState: (value) => {
+        setConnection(value)
+        if (value.phase === 'online') setTarget(value.target)
+      },
+      beforeWrite: () => {
+        // Briefly blend the previous frame into the new one in CRT mode.
+        const layer = ghost.current
+        if (
+          !layer ||
+          !canvas.current ||
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        )
+          return
+        if (layer.getAnimations().length) return
+        layer.getContext('2d')?.drawImage(canvas.current, 0, 0)
+        layer.animate([{ opacity: 0.24 }, { opacity: 0 }], 140)
+      }
     })
   }
 
-  // Clipboard
-  const copyToClipboard = (): void => {
-    if (copy(terminalState.lastPageText)) {
-      showNotification('갈무리', '현재 화면이 클립보드에 복사되었습니다.')
-    } else {
-      showNotification('갈무리', '클립보드에 복사 중 오류가 발생하였습니다.')
+  useLayoutEffect(() => {
+    terminalState.selectedDisplay = display
+    initializeColors(display)
+    cookies.set('display', display, { expires: 365 })
+    if (canvas.current === terminalState.ctx2d?.canvas)
+      redrawTerminal(canvas, box, input)
+  }, [display])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    fetch('/api/bbs-config', { signal })
+      .then((res) => (res.ok ? res.json() : undefined))
+      .then((data) => {
+        if (!signal.aborted) setConfig(data)
+      })
+      .catch(() => {})
+    const ctx = canvas.current?.getContext('2d')
+    if (!ctx) {
+      showNotification('초기화 오류', 'Canvas Context2D를 생성할 수 없습니다.')
+      return () => controller.abort()
     }
+    terminalState.ctx2d = ctx
+    ctx.font = getTerminalCanvasFont(DEFAULT_FONT)
+    ctx.textBaseline = 'top'
+    setupTerminalInputOverlay(overlay.current)
+    if (document.fonts) {
+      Promise.allSettled(
+        [DEFAULT_FONT, BOX_DRAWING_FONT].map((name) =>
+          document.fonts.load(getTerminalCanvasFont(name))
+        )
+      ).then(() => {
+        if (!signal.aborted) redrawTerminal(canvas, box, input)
+      })
+    }
+    connect()
+    const resize = () => {
+      moveCommandInputPosition(canvas, input)
+      rebuildSmartMouse(box)
+    }
+    const observer =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(resize)
+        : undefined
+    if (canvas.current) observer?.observe(canvas.current)
+    window.addEventListener('resize', resize, { signal })
+    window.addEventListener('beforeunload', disconnectSocket, { signal })
+    document.addEventListener(
+      'fullscreenchange',
+      () => {
+        setFullscreen(!!document.fullscreenElement)
+        focus()
+      },
+      { signal }
+    )
+    file.current?.addEventListener('cancel', () => transfer.cancelTransfer(), {
+      signal
+    })
+    return () => {
+      controller.abort()
+      observer?.disconnect()
+      setupTerminalInputOverlay(null)
+      disconnectSocket()
+      terminalState.ctx2d = null
+    }
+  }, [])
+
+  const toggleFullscreen = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else if (document.documentElement.requestFullscreen)
+        await document.documentElement.requestFullscreen()
+      else setFullscreen((value) => !value)
+    } catch {
+      setFullscreen((value) => !value)
+    }
+    focus()
   }
 
-  // Event handlers
-  const onResize = (): void => {
-    rebuildSmartMouse(smartMouseBoxRef)
-    moveCommandInputPosition(terminalRef, commandRef)
+  const copyScreen = () => {
+    const text = selection
+      ? getSelectedText(selection.start, selection.end)
+      : getVisibleText()
+    showNotification(
+      '갈무리',
+      copy(text)
+        ? selection
+          ? '선택 영역을 복사했습니다.'
+          : '현재 화면을 복사했습니다.'
+        : '클립보드에 복사할 수 없습니다.'
+    )
   }
 
-  const onCommandInput = (
-    field: HTMLTextAreaElement,
-    isComposing: boolean,
-    inputType: string | undefined
-  ): void => {
-    textInputRef.current.input(field, isComposing, inputType)
+  const sendKey = (key: string, sequence: string) => {
+    live()
+    tracker.flushPendingHangul()
+    if (key === 'Enter' && input.current) tracker.reset(input.current)
+    sendTerminalInput(
+      key === 'Backspace' ? getBackspaceInputSequence() : sequence
+    )
+    setCtrl(false)
+  }
+  const press = (key: string) => {
+    focus()
+    if (key === 'Control') {
+      setCtrl((value) => !value)
+      return
+    }
+    const seq = getTerminalKeySequence(
+      {
+        key,
+        code: '',
+        ctrlKey: ctrl,
+        altKey: false,
+        shiftKey: false,
+        metaKey: false,
+        isComposing: false,
+        altGraphKey: false
+      },
+      terminalState.applicationCursorKeys
+    )
+    if (seq !== null) sendKey(key, seq)
+    else setCtrl(false)
   }
 
-  const onCompositionStart = (): void => {
-    textInputRef.current.compositionStart()
-  }
-
-  const onCompositionEnd = (
-    field: HTMLTextAreaElement,
-    data: string | undefined
-  ): void => {
-    textInputRef.current.compositionEnd(field, data)
-  }
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (
+      event.shiftKey &&
+      !event.ctrlKey &&
+      ['PageUp', 'PageDown'].includes(event.key)
+    ) {
+      event.preventDefault()
+      scroll(event.key === 'PageUp' ? 32 : -32)
+      return
+    }
+    if (
+      selection &&
+      event.key.toLowerCase() === 'c' &&
+      (event.metaKey || (event.ctrlKey && event.shiftKey))
+    ) {
+      event.preventDefault()
+      copyScreen()
+      return
+    }
     const sequence = getTerminalKeySequence(
       {
         key: event.key,
         code: event.code,
-        ctrlKey: event.ctrlKey,
+        ctrlKey: event.ctrlKey || ctrl,
         altKey: event.altKey,
         shiftKey: event.shiftKey,
         metaKey: event.metaKey,
         isComposing:
-          textInputRef.current.isComposing() ||
+          tracker.isComposing() ||
           event.nativeEvent.isComposing ||
           event.keyCode === 229,
         altGraphKey: event.getModifierState('AltGraph')
       },
       terminalState.applicationCursorKeys
     )
-
-    if (sequence === null) return
-
-    // Let the IME handle Backspace while the syllable is still local.
-    const tracker = textInputRef.current
-    if (event.key === 'Backspace' && tracker.hasPendingHangul()) return
-
-    const inputSequence =
-      event.key === 'Backspace' ? getBackspaceInputSequence() : sequence
-
-    event.preventDefault()
-    tracker.flushPendingHangul()
-    if (event.key === 'Enter') {
-      tracker.reset(event.currentTarget)
-    }
-    sendTerminalInput(inputSequence)
-  }
-
-  const onPaste = (text: string): void => {
-    textInputRef.current.flushPendingHangul()
-    sendTerminalInput(normalizePastedText(text))
-  }
-
-  const mouseMove = (clientX: number, clientY: number): void => {
-    handleMouseMove(clientX, clientY, terminalRef, smartMouseBoxRef)
-  }
-
-  const smartMouseClicked = (): void => {
-    handleSmartMouseClick(smartMouseBoxRef, enterCommand)
-    focusCommand()
-  }
-
-  const handleFileSelect = (): void => {
-    zmodem.closeFileSelectDialog()
-    if (fileToUploadRef.current) {
-      fileToUploadRef.current.value = ''
-      fileToUploadRef.current.click()
-    }
-  }
-
-  const handleFileSelectCancel = (): void => {
-    zmodem.cancelFileSelect()
-    zmodem.cancelTransfer()
-  }
-
-  const handleFileChange = (e: ChangeEvent<HTMLInputElement>): void => {
-    if (e.target.files && e.target.files.length) {
-      zmodem.startUpload(Array.from(e.target.files))
-    }
-  }
-
-  // Lifecycle
-  useEffect(() => {
-    debug('Setup')
-
-    setupTerminal()
-    setupTerminalInputOverlay(inputOverlayRef.current)
-    setupNetwork(
-      terminalRef,
-      smartMouseBoxRef,
-      commandRef,
-      focusCommand
+    if (
+      sequence === null ||
+      (event.key === 'Backspace' && tracker.hasPendingHangul())
     )
-    window.addEventListener('resize', onResize)
-    window.addEventListener('beforeunload', disconnectSocket)
-
-    return () => {
-      setDataInterceptor(null)
-      setupTerminalInputOverlay(null)
-      disconnectSocket()
-      window.removeEventListener('resize', onResize)
-      window.removeEventListener('beforeunload', disconnectSocket)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+      return
+    event.preventDefault()
+    sendKey(event.key, sequence)
+  }
 
   return (
-    <div>
+    <main className={fullscreen ? 'expanded' : ''} data-zoom={zoom}>
       <Navigation
-        onDisplaySelect={displaySelected}
-        onCopyToClipboard={copyToClipboard}
-        onHostChange={openHostModal}
+        display={display}
+        zoom={zoom}
+        crt={crt}
+        fullscreen={fullscreen}
+        selected={!!selection}
+        onDisplaySelect={(value) => {
+          setDisplay(value)
+          focus()
+        }}
+        onZoom={(value) => {
+          setZoom(value)
+          focus()
+        }}
+        onCrt={() => {
+          cookies.set('crt', crt ? 'off' : 'on', { expires: 365 })
+          setCrt(!crt)
+          focus()
+        }}
+        onFullscreen={toggleFullscreen}
+        onCopyToClipboard={copyScreen}
+        onHostChange={() => setHostDialog(true)}
       />
-
-      <TerminalCanvas
-        ref={terminalRef}
-        inputOverlayRef={inputOverlayRef}
-        commandRef={commandRef}
-        smartMouseBoxRef={smartMouseBoxRef}
-        onTerminalClick={focusCommand}
-        onMouseMove={mouseMove}
-        onSmartMouseClick={smartMouseClicked}
-        onCommandInput={onCommandInput}
-        onCommandBlur={() => textInputRef.current.flushPendingHangul()}
-        onCompositionStart={onCompositionStart}
-        onCompositionEnd={onCompositionEnd}
+      <section className="console-shell" aria-label="터미널">
+        <ScreenSurface
+          canvas={canvas}
+          overlay={overlay}
+          ghost={ghost}
+          box={box}
+          selection={selection}
+          select={select}
+          focus={focus}
+          crt={crt}
+          scroll={scroll}
+        />
+        <ConnectionBar
+          state={connection}
+          retry={() => connect(target)}
+          scroll={(lines) => {
+            scroll(lines)
+            focus()
+          }}
+        />
+        <KeyBar ctrl={ctrl} press={press} />
+      </section>
+      <TerminalInput
+        commandRef={input}
+        disabled={connection.phase !== 'online' || state.isActive}
+        onCommandBlur={() => tracker.flushPendingHangul()}
+        onCommandInput={(field, composing, type) => {
+          if (
+            ctrl &&
+            !composing &&
+            !tracker.isComposing() &&
+            /[a-z]$/i.test(field.value)
+          ) {
+            const key = field.value.slice(-1)
+            tracker.reset(field)
+            press(key)
+            return
+          }
+          tracker.input(field, composing, type)
+        }}
+        onCompositionStart={() => {
+          live()
+          tracker.compositionStart()
+        }}
+        onCompositionEnd={tracker.compositionEnd}
         onKeyDown={onKeyDown}
-        onPaste={onPaste}
+        onPaste={(text) => {
+          live()
+          tracker.flushPendingHangul()
+          sendTerminalInput(normalizePastedText(text))
+        }}
       />
-
-      <div className="text-center mt-3">
-        <a href="mailto:gcjjyy@gmail.com">© 2019 QuickBASIC (gcjjyy@gmail.com)</a>
-      </div>
+      <footer>
+        <span>휠로 이전 화면 보기 · 드래그로 영역 선택</span>
+        <a href="mailto:gcjjyy@gmail.com">© 2019 QuickBASIC</a>
+      </footer>
 
       <DownloadModal
-        show={zmodem.state.rzDiag}
-        diagText={zmodem.state.rzDiagText}
-        progress={zmodem.state.rzProgress}
-        progressNow={zmodem.state.rzProgressNow}
-        progressLabel={zmodem.state.rzProgressLabel}
-        finished={zmodem.state.rzFinished}
-        url={null}
-        onClose={zmodem.closeDownloadDialog}
-        onDownload={zmodem.downloadFile}
-        useBrowserZmodem={true}
+        onExited={restoreFocus}
+        show={state.rzDiag}
+        diagText={state.rzDiagText}
+        progress={state.rzProgress}
+        progressNow={state.rzProgressNow}
+        progressLabel={state.rzProgressLabel}
+        finished={state.rzFinished}
+        onClose={transfer.closeDownloadDialog}
+        onCancel={transfer.cancelTransfer}
+        onDownload={transfer.downloadFile}
       />
-
       <UploadModal
-        show={zmodem.state.szDiag}
-        diagText={zmodem.state.szDiagText}
-        uploadProgress=""
-        uploadProgressNow={0}
-        uploadProgressLabel=""
-        szProgress={zmodem.state.szProgress}
-        szProgressNow={zmodem.state.szProgressNow}
-        szProgressLabel={zmodem.state.szProgressLabel}
-        finished={zmodem.state.szFinished}
-        onClose={zmodem.closeUploadDialog}
-        useBrowserZmodem={true}
+        onExited={restoreFocus}
+        show={state.szDiag}
+        diagText={state.szDiagText}
+        progress={state.szProgress}
+        progressNow={state.szProgressNow}
+        progressLabel={state.szProgressLabel}
+        finished={state.szFinished}
+        onClose={transfer.closeUploadDialog}
+        onCancel={transfer.cancelTransfer}
       />
-
       <NotificationModal
-        show={notiDiag}
-        title={notiDiagTitle}
-        text={notiDiagText}
-        onClose={notiDiagClose}
+        onExited={restoreFocus}
+        show={!!notification}
+        title={notification?.title ?? ''}
+        text={notification?.text ?? ''}
+        onClose={() => {
+          notify(undefined)
+          focus()
+        }}
       />
-
       <input
         type="file"
         name="fileToUpload"
-        ref={fileToUploadRef}
+        ref={file}
         hidden
-        onChange={handleFileChange}
+        onChange={(e) => {
+          if (e.target.files?.length)
+            void transfer.startUpload(Array.from(e.target.files))
+          else transfer.cancelTransfer()
+        }}
       />
-
       <FileSelectModal
-        show={zmodem.state.szFileSelectDiag}
-        onSelect={handleFileSelect}
-        onCancel={handleFileSelectCancel}
+        onExited={restoreFocus}
+        show={state.szFileSelectDiag}
+        onSelect={() => {
+          if (!file.current) return
+          transfer.closeFileSelectDialog()
+          file.current.value = ''
+          file.current.click()
+        }}
+        onCancel={transfer.cancelTransfer}
       />
-
       <HostModal
-        show={hostDiag}
-        defaultHost={bbsHost}
-        defaultPort={bbsPort}
-        onConnect={connectToHost}
-        onCancel={closeHostModal}
+        onExited={restoreFocus}
+        show={hostDialog}
+        target={target ?? config}
+        allowedTargets={config?.allowedTargets}
+        onConnect={connect}
+        onCancel={() => {
+          setHostDialog(false)
+          focus()
+        }}
       />
-
-      <LoadingModal show={applyDiag} message="적용 중입니다.." />
-    </div>
+    </main>
   )
 }
-
 export default App

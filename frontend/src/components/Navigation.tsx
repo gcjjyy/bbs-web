@@ -1,77 +1,98 @@
-import {
-  Button,
-  Nav,
-  Navbar,
-  NavDropdown,
-  OverlayTrigger,
-  Tooltip
-} from 'react-bootstrap'
+import { Dropdown } from 'react-bootstrap'
 import { DISPLAYS } from '../constants/terminalConfig'
+import type { ThemeName } from '../themes'
+
+export type Zoom = 'fit' | '1' | '2'
 
 interface NavigationProps {
-  onDisplaySelect: (selectedKey: string | null) => void
+  display: ThemeName
+  zoom: Zoom
+  crt: boolean
+  fullscreen: boolean
+  selected: boolean
+  onDisplaySelect: (name: ThemeName) => void
+  onZoom: (zoom: Zoom) => void
+  onCrt: () => void
+  onFullscreen: () => void
   onCopyToClipboard: () => void
   onHostChange: () => void
 }
 
-function Navigation({
-  onDisplaySelect,
-  onCopyToClipboard,
-  onHostChange
-}: NavigationProps) {
+function Navigation(props: NavigationProps) {
+  const copyLabel = props.selected ? '선택 영역 복사' : '화면 갈무리'
+  const fullLabel = props.fullscreen ? '전체화면 종료' : '전체화면'
   return (
-    <Navbar>
-      <Navbar.Brand>
-        <span style={{ color: 'yellow' }}>도</span>
-        <span style={{ color: 'white' }}>/</span>
-        <span style={{ color: 'red' }}>스</span>
-        <span style={{ color: 'white' }}>/</span>
-        <span style={{ color: 'cyan' }}>박</span>
-        <span style={{ color: 'white' }}>/</span>
-        <span style={{ color: 'lightgreen' }}>물</span>
-        <span style={{ color: 'white' }}>/</span>
-        <span style={{ color: 'yellow' }}>관</span>
-      </Navbar.Brand>
-      <Nav
-        className="mr-auto"
-        onSelect={(selectedKey) => onDisplaySelect(selectedKey)}
-      >
-        <NavDropdown title="테마" id="theme-dropdown">
-          {DISPLAYS.map((display) => (
-            <NavDropdown.Item key={display} eventKey={display}>
-              {display}
-            </NavDropdown.Item>
+    <nav className="toolbar" aria-label="터미널 도구">
+      <h1>
+        <i className="bi bi-terminal-fill" aria-hidden="true" /> 도스 박물관{' '}
+        <span>BBS</span>
+      </h1>
+      <Dropdown align="end">
+        <Dropdown.Toggle
+          variant="link"
+          title="화면 설정"
+          aria-label="화면 설정"
+        >
+          <i className="bi bi-display" /> <span>{props.display}</span>
+        </Dropdown.Toggle>
+        <Dropdown.Menu>
+          <Dropdown.Header>테마</Dropdown.Header>
+          {DISPLAYS.map((name) => (
+            <Dropdown.Item
+              key={name}
+              active={props.display === name}
+              onClick={() => props.onDisplaySelect(name)}
+            >
+              {name}
+            </Dropdown.Item>
           ))}
-        </NavDropdown>
-      </Nav>
-      <div className="nav-buttons">
-        <OverlayTrigger
-          placement="bottom"
-          overlay={<Tooltip id="copy-tooltip">화면 갈무리</Tooltip>}
-        >
-          <Button
-            variant="secondary"
-            onClick={onCopyToClipboard}
-            aria-label="화면 갈무리"
+          <Dropdown.Divider />
+          <Dropdown.Header>화면 배율</Dropdown.Header>
+          {(['fit', '1', '2'] as const).map((value) => (
+            <Dropdown.Item
+              key={value}
+              active={value === props.zoom}
+              onClick={() => props.onZoom(value)}
+            >
+              {value === 'fit' ? '화면에 맞춤' : value + '배'}
+            </Dropdown.Item>
+          ))}
+          <Dropdown.Divider />
+          <Dropdown.Item
+            as="button"
+            onClick={props.onCrt}
+            aria-pressed={props.crt}
           >
-            <i className="bi bi-camera" />
-          </Button>
-        </OverlayTrigger>
-        <OverlayTrigger
-          placement="bottom"
-          overlay={<Tooltip id="host-tooltip">호스트 변경</Tooltip>}
-        >
-          <Button
-            variant="secondary"
-            onClick={onHostChange}
-            aria-label="호스트 변경"
-          >
-            <i className="bi bi-hdd-network" />
-          </Button>
-        </OverlayTrigger>
-      </div>
-    </Navbar>
+            CRT 효과{' '}
+            <i
+              className={'float-end bi bi-toggle-' + (props.crt ? 'on' : 'off')}
+            />
+          </Dropdown.Item>
+        </Dropdown.Menu>
+      </Dropdown>
+      <button
+        title={copyLabel}
+        aria-label={copyLabel}
+        onClick={props.onCopyToClipboard}
+        className={props.selected ? 'active' : ''}
+      >
+        <i className="bi bi-copy" />
+      </button>
+      <button
+        title="호스트 변경"
+        aria-label="호스트 변경"
+        onClick={props.onHostChange}
+      >
+        <i className="bi bi-hdd-network" />
+      </button>
+      <button
+        title={fullLabel}
+        aria-label={fullLabel}
+        onClick={props.onFullscreen}
+      >
+        <i className={'bi bi-fullscreen' + (props.fullscreen ? '-exit' : '')} />
+      </button>
+    </nav>
   )
 }
-
 export default Navigation

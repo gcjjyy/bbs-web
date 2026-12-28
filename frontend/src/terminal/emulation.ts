@@ -1,102 +1,71 @@
+import type { RefObject } from 'react'
 import {
   CANVAS_WIDTH,
-  DEFAULT_FONT,
   FONT_WIDTH,
   FONT_HEIGHT,
   SCREEN_WIDTH,
   SCREEN_HEIGHT
 } from '../constants/terminalConfig'
 import {
-  appendTerminalHistory,
-  setTerminalHistory,
-  terminalState
-} from './state'
-import { scheduleSmartMouseRebuild } from './smartMouse'
+  clearPage,
+  clearScrollback,
+  eraseCells,
+  getPageBackground,
+  isWideCharacter,
+  moveViewport,
+  publishScreen,
+  putCharacter,
+  scrollRegion
+} from './screen'
+import { BLOCKS, renderScreen } from './render'
+import { terminalState } from './state'
+import { rebuildSmartMouse, scheduleSmartMouseRebuild } from './smartMouse'
 import { refreshTerminalInputOverlay } from './inputOverlay'
-import type { RefObject } from 'react'
-import {
-  getTerminalCanvasFont,
-  getTerminalFontForChar
-} from '../utils/terminalFont'
 
-// Apply ANSI escape sequence
-interface WriteOptions {
-  recordHistory?: boolean
-}
+type TerminalRef = RefObject<HTMLCanvasElement | null>
+type SmartMouseRef = RefObject<HTMLDivElement | null>
+type CommandRef = RefObject<HTMLTextAreaElement | null>
 
 // SGR (ESC[...m) code -> palette index
 const SGR_TEXT_COLORS: Record<number, number> = {
-  30: 0, 31: 4, 32: 2, 33: 14, 34: 1, 35: 5, 36: 3, 37: 15,
-  90: 8, 91: 12, 92: 10, 93: 14, 94: 9, 95: 13, 96: 11, 97: 15
+  30: 0,
+  31: 4,
+  32: 2,
+  33: 14,
+  34: 1,
+  35: 5,
+  36: 3,
+  37: 15,
+  90: 8,
+  91: 12,
+  92: 10,
+  93: 14,
+  94: 9,
+  95: 13,
+  96: 11,
+  97: 15
 }
 const SGR_BACKGROUND_COLORS: Record<number, number> = {
-  40: 0, 41: 4, 42: 2, 43: 14, 44: 1, 45: 5, 46: 3, 47: 15,
-  100: 8, 101: 12, 102: 10, 103: 14, 104: 9, 105: 13, 106: 11, 107: 15
+  40: 0,
+  41: 4,
+  42: 2,
+  43: 14,
+  44: 1,
+  45: 5,
+  46: 3,
+  47: 15,
+  100: 8,
+  101: 12,
+  102: 10,
+  103: 14,
+  104: 9,
+  105: 13,
+  106: 11,
+  107: 15
 }
 // Bold, dim, underline, blink, hidden and their "off" codes: accepted
 // but not rendered
 const SGR_IGNORED = new Set([1, 2, 4, 5, 8, 22, 24, 25, 28])
-
-const cellKey = (x: number, y: number): string => `${x},${y}`
-
-const parseCellKey = (key: string): { x: number; y: number } => {
-  const [x, y] = key.split(',').map(Number)
-  return { x, y }
-}
-
-const findWideCharStart = (x: number, y: number): number | null => {
-  if (terminalState.wideCharCells.has(cellKey(x, y))) return x
-  if (x > 0 && terminalState.wideCharCells.has(cellKey(x - 1, y))) {
-    return x - 1
-  }
-  return null
-}
-
-const removeWideCharsInRect = (
-  startX: number,
-  startY: number,
-  endX: number,
-  endY: number
-): void => {
-  for (const key of terminalState.wideCharCells) {
-    const { x, y } = parseCellKey(key)
-    if (
-      y >= startY &&
-      y <= endY &&
-      x <= endX &&
-      x + 1 >= startX
-    ) {
-      terminalState.wideCharCells.delete(key)
-    }
-  }
-}
-
-const clearOverlappingWideChars = (
-  x: number,
-  y: number,
-  width: number,
-  backgroundColor: string
-): void => {
-  const { ctx2d } = terminalState
-  if (!ctx2d) return
-
-  const starts = new Set<number>()
-  for (let column = x; column < x + width; column++) {
-    const start = findWideCharStart(column, y)
-    if (start !== null) starts.add(start)
-  }
-
-  ctx2d.fillStyle = backgroundColor
-  for (const start of starts) {
-    ctx2d.fillRect(
-      start * FONT_WIDTH,
-      y * FONT_HEIGHT,
-      2 * FONT_WIDTH,
-      FONT_HEIGHT
-    )
-    terminalState.wideCharCells.delete(cellKey(start, y))
-  }
-}
 
 const resetAttributes = (): void => {
   const { attr } = terminalState
@@ -118,6 +87,10 @@ const applySgr = (parts: string[]): void => {
       attr.reversed = true
     } else if (code === 27) {
       attr.reversed = false
+    } else if (code === 39) {
+      attr.textColor = 15
+    } else if (code === 49) {
+      attr.backgroundColor = 1
     } else if (code in SGR_TEXT_COLORS) {
       attr.textColor = SGR_TEXT_COLORS[code]
     } else if (code in SGR_BACKGROUND_COLORS) {
@@ -129,628 +102,19 @@ const applySgr = (parts: string[]): void => {
   }
 }
 
-// Draw a non-standard EUC-KR block character: ESC[=9XXB where XX is
-// 01=full, 02=upper half, 03=lower half, 04=left half, 05=right half
-const drawBlock = (blockType: number): void => {
-  const { ctx2d, cursor, attr, COLOR } = terminalState
-  if (!ctx2d) return
-
-  preparePrintable(2)
-
-  const startX = cursor.x
-  const x = startX * FONT_WIDTH
-  const y = cursor.y * FONT_HEIGHT
-  let textColor = COLOR[attr.textColor]
-  let backgroundColor = COLOR[attr.backgroundColor]
-  if (attr.reversed) {
-    textColor = COLOR[attr.backgroundColor]
-    backgroundColor = COLOR[attr.textColor]
-  }
-
-  clearOverlappingWideChars(startX, cursor.y, 2, backgroundColor)
-
-  // 2-column wide block (original EUC-KR char was 2 bytes wide)
-  const width = 2 * FONT_WIDTH
-  const height = FONT_HEIGHT
-
-  ctx2d.fillStyle = backgroundColor
-  ctx2d.fillRect(x, y, width, height)
-
-  ctx2d.fillStyle = textColor
-  switch (blockType) {
-    case 2: // Upper half block (902)
-      ctx2d.fillRect(x, y, width, height / 2)
-      break
-    case 3: // Lower half block (903)
-      ctx2d.fillRect(x, y + height / 2, width, height / 2)
-      break
-    case 4: // Left half block (904)
-      ctx2d.fillRect(x, y, width / 2, height)
-      break
-    case 5: // Right half block (905)
-      ctx2d.fillRect(x + width / 2, y, width / 2, height)
-      break
-    default: // Full block (901) and unknown types
-      ctx2d.fillRect(x, y, width, height)
-  }
-
-  terminalState.wideCharCells.add(cellKey(startX, cursor.y))
-  advanceAfterPrintable(2)
-}
-
-const clearScreen = (
-  mode: number,
-  terminalRef: RefObject<HTMLCanvasElement | null>,
-  recordHistory: boolean
-): void => {
-  const { ctx2d, cursor, attr, COLOR } = terminalState
-  if (!ctx2d || !terminalRef.current) return
-
-  ctx2d.fillStyle = COLOR[attr.backgroundColor]
-
-  if (mode === 2) {
-    // Clear entire screen
-    ctx2d.fillRect(0, 0, terminalRef.current.width, terminalRef.current.height)
-
-    // Clear whole webpage
-    document.getElementsByTagName('body')[0].style.backgroundColor = COLOR[attr.backgroundColor]
-
-    if (recordHistory) {
-      // Keep the redraw buffer anchored at the last full-screen clear.
-      setTerminalHistory('\x1b[2J', [
-        { x: 0, y: 0 },
-        { x: 0, y: 0 },
-        { x: 0, y: 0 },
-        { x: 0, y: 0 }
-      ])
-    }
-    cursor.x = 0
-    cursor.y = 0
-    terminalState.wrapPending = false
-    terminalState.wideCharCells.clear()
-  } else if (mode === 0) {
-    // Clear from cursor to end of screen
-    ctx2d.fillRect(
-      cursor.x * FONT_WIDTH,
-      cursor.y * FONT_HEIGHT,
-      terminalRef.current.width - cursor.x * FONT_WIDTH,
-      FONT_HEIGHT
-    )
-    if (cursor.y < SCREEN_HEIGHT - 1) {
-      ctx2d.fillRect(
-        0,
-        (cursor.y + 1) * FONT_HEIGHT,
-        terminalRef.current.width,
-        terminalRef.current.height - (cursor.y + 1) * FONT_HEIGHT
-      )
-    }
-    removeWideCharsInRect(
-      cursor.x,
-      cursor.y,
-      SCREEN_WIDTH - 1,
-      cursor.y
-    )
-    if (cursor.y < SCREEN_HEIGHT - 1) {
-      removeWideCharsInRect(
-        0,
-        cursor.y + 1,
-        SCREEN_WIDTH - 1,
-        SCREEN_HEIGHT - 1
-      )
-    }
-  } else if (mode === 1) {
-    // Clear from beginning of screen to cursor
-    if (cursor.y > 0) {
-      ctx2d.fillRect(0, 0, terminalRef.current.width, cursor.y * FONT_HEIGHT)
-    }
-    ctx2d.fillRect(0, cursor.y * FONT_HEIGHT, (cursor.x + 1) * FONT_WIDTH, FONT_HEIGHT)
-    if (cursor.y > 0) {
-      removeWideCharsInRect(
-        0,
-        0,
-        SCREEN_WIDTH - 1,
-        cursor.y - 1
-      )
-    }
-    removeWideCharsInRect(0, cursor.y, cursor.x, cursor.y)
-  }
-}
-
-const clearLine = (
-  mode: number,
-  terminalRef: RefObject<HTMLCanvasElement | null>
-): void => {
-  const { ctx2d, cursor, attr, COLOR } = terminalState
-  if (!ctx2d || !terminalRef.current) return
-
-  ctx2d.fillStyle = COLOR[attr.backgroundColor]
-
-  if (mode === 2) {
-    // Whole line
-    ctx2d.fillRect(0, cursor.y * FONT_HEIGHT, terminalRef.current.width, FONT_HEIGHT)
-    removeWideCharsInRect(0, cursor.y, SCREEN_WIDTH - 1, cursor.y)
-  } else if (mode === 1) {
-    // Beginning of line to cursor
-    ctx2d.fillRect(0, cursor.y * FONT_HEIGHT, (cursor.x + 1) * FONT_WIDTH, FONT_HEIGHT)
-    removeWideCharsInRect(0, cursor.y, cursor.x, cursor.y)
-  } else if (mode === 0) {
-    // Cursor to end of line
-    ctx2d.fillRect(
-      cursor.x * FONT_WIDTH,
-      cursor.y * FONT_HEIGHT,
-      terminalRef.current.width - cursor.x * FONT_WIDTH,
-      FONT_HEIGHT
-    )
-    removeWideCharsInRect(
-      cursor.x,
-      cursor.y,
-      SCREEN_WIDTH - 1,
-      cursor.y
-    )
-  }
-}
-
-const applyEscape = (
-  terminalRef: RefObject<HTMLCanvasElement | null>,
-  recordHistory: boolean
-): void => {
-  const { ctx2d, cursor, cursorStore, attr, escape } = terminalState
-
-  if (!ctx2d || !escape) return
-
-  // VT100 keypad mode sequences are complete two-byte escapes. We do not
-  // emulate the numeric keypad, but consuming them here keeps following text
-  // from being mistaken for part of the escape sequence.
-  if (escape === '\x1b=' || escape === '\x1b>') return
-
-  // Only CSI sequences (ESC [ ... final-char) are handled
-  if (escape.charAt(1) !== '[') return
-
-  const finalChar = escape.charAt(escape.length - 1)
-  let paramStr = escape.slice(2, -1)
-
-  // '=' marks this project's private sequences (colors, block chars).
-  // '?' marks standard DEC private modes.
-  const isProjectPrivate = paramStr.startsWith('=')
-  const isDecPrivate = paramStr.startsWith('?')
-  if (isProjectPrivate || isDecPrivate) {
-    paramStr = paramStr.slice(1)
-  }
-
-  const parts = paramStr.split(';')
-  const params = parts.map((part) => parseInt(part, 10))
-  // Numeric parameter with a fallback for missing/empty values
-  const param = (index: number, fallback: number): number =>
-    Number.isNaN(params[index]) || params[index] === undefined
-      ? fallback
-      : params[index]
-  // Movement distance: missing or 0 means 1
-  const distance = (): number => param(0, 1) || 1
-
-  if (isProjectPrivate) {
-    switch (finalChar) {
-      case 'B': // Block character: ESC[=9XXB
-        if (params[0] >= 900 && params[0] <= 999) {
-          drawBlock(params[0] - 900)
-        }
-        break
-      case 'F': // Text color
-        attr.textColor = param(0, 15)
-        break
-      case 'G': // Background color
-        attr.backgroundColor = param(0, 1)
-        break
-    }
-    return
-  }
-
-  if (isDecPrivate) {
-    if (finalChar === 'h' || finalChar === 'l') {
-      const enabled = finalChar === 'h'
-      if (params.includes(1)) {
-        terminalState.applicationCursorKeys = enabled
-      }
-      if (params.includes(7)) {
-        terminalState.autoWrapMode = enabled
-        if (!enabled) {
-          terminalState.wrapPending = false
-        }
-      }
-    }
-    return
-  }
-
-  switch (finalChar) {
-    case 'm': // Select graphic rendition
-      applySgr(parts)
-      break
-
-    case 'H': // Cursor position (row;col, 1-based)
-    case 'f':
-      terminalState.wrapPending = false
-      cursor.y = Number.isNaN(params[0]) ? 0 : params[0] - 1
-      cursor.x =
-        parts.length >= 2 && !Number.isNaN(params[1]) ? params[1] - 1 : 0
-      break
-
-    case 'A': // Cursor up
-      terminalState.wrapPending = false
-      cursor.y -= distance()
-      if (cursor.y < 0) {
-        cursor.y = 0
-        cursor.x = 0
-      }
-      break
-
-    case 'B': // Cursor down
-      terminalState.wrapPending = false
-      cursor.y += distance()
-      if (cursor.y >= SCREEN_HEIGHT) {
-        cursor.y = SCREEN_HEIGHT - 1
-      }
-      break
-
-    case 'C': // Cursor right
-      terminalState.wrapPending = false
-      cursor.x += distance()
-      break
-
-    case 'D': // Cursor left
-      terminalState.wrapPending = false
-      cursor.x -= distance()
-      if (cursor.x < 0) {
-        cursor.x = 0
-      }
-      break
-
-    case 'E': // Cursor next line
-      terminalState.wrapPending = false
-      cursor.y += distance()
-      cursor.x = 0
-      if (cursor.y >= SCREEN_HEIGHT) {
-        cursor.y = SCREEN_HEIGHT - 1
-      }
-      break
-
-    case 'F': // Cursor previous line
-      terminalState.wrapPending = false
-      cursor.y -= distance()
-      cursor.x = 0
-      if (cursor.y < 0) {
-        cursor.y = 0
-      }
-      break
-
-    case 's': // Store cursor position and colors
-      if (paramStr === '') {
-        terminalState.cursorStore = {
-          x: cursor.x,
-          y: cursor.y,
-          textColor: attr.textColor,
-          backgroundColor: attr.backgroundColor
-        }
-      }
-      break
-
-    case 'u': // Restore cursor position and colors
-      if (paramStr === '') {
-        cursor.x = cursorStore.x
-        cursor.y = cursorStore.y
-        if (cursorStore.textColor !== undefined) {
-          attr.textColor = cursorStore.textColor
-        }
-        if (cursorStore.backgroundColor !== undefined) {
-          attr.backgroundColor = cursorStore.backgroundColor
-        }
-      }
-      break
-
-    case 'J': // Clear screen
-      clearScreen(param(0, 0), terminalRef, recordHistory)
-      break
-
-    case 'K': // Clear line
-      clearLine(param(0, 0), terminalRef)
-      break
-
-    case 'r': // Set scroll region (top;bottom, 1-based)
-      if (parts.length >= 2) {
-        const scrollFrom = Number.isNaN(params[0]) ? 0 : params[0] - 1
-        const scrollTo = Number.isNaN(params[1]) ? 0 : params[1] - 1
-
-        if (scrollFrom <= 0 && scrollTo <= 0) {
-          terminalState.windowTop = 0
-          terminalState.windowBottom = SCREEN_HEIGHT - 1
-        } else {
-          terminalState.windowTop = scrollFrom
-          terminalState.windowBottom = scrollTo
-        }
-      }
-      break
-  }
-}
-
-const endOfEscape = (): boolean => {
-  if (!terminalState.escape) return false
-  if (
-    terminalState.escape === '\x1b=' ||
-    terminalState.escape === '\x1b>'
-  ) {
-    return true
-  }
-  const lastChar = terminalState.escape.charAt(terminalState.escape.length - 1)
-  return '@ABCDEFGHJKSfhlmprsu'.indexOf(lastChar) !== -1
-}
-
-const screenScrollUp = (): void => {
-  const { ctx2d, attr, windowTop, windowBottom, COLOR } = terminalState
-
-  if (!ctx2d) return
-
-  // Self-copy with drawImage stays on the GPU; getImageData forces a
-  // CPU pixel readback on every scrolled line
-  const scrollHeight = FONT_HEIGHT * (windowBottom - windowTop)
-  if (scrollHeight > 0) {
-    ctx2d.drawImage(
-      ctx2d.canvas,
-      0, FONT_HEIGHT * (windowTop + 1), CANVAS_WIDTH, scrollHeight,
-      0, FONT_HEIGHT * windowTop, CANVAS_WIDTH, scrollHeight
-    )
-  }
-  ctx2d.fillStyle = COLOR[attr.backgroundColor]
-  ctx2d.fillRect(0, windowBottom * FONT_HEIGHT, CANVAS_WIDTH, FONT_HEIGHT)
-
-  // Modify the position of lastPageTextPos (scroll up)
-  for (const pos of terminalState.lastPageTextPos) {
-    if (pos.y >= windowTop && pos.y <= windowBottom) {
-      pos.y--
-    }
-  }
-
-  const shiftedWideChars = new Set<string>()
-  for (const key of terminalState.wideCharCells) {
-    const { x, y } = parseCellKey(key)
-    if (y >= windowTop && y <= windowBottom) {
-      if (y > windowTop) shiftedWideChars.add(cellKey(x, y - 1))
-    } else {
-      shiftedWideChars.add(key)
-    }
-  }
-  terminalState.wideCharCells = shiftedWideChars
-}
-
-const cr = (): void => {
-  terminalState.cursor.x = 0
-  terminalState.wrapPending = false
-}
-
-const lf = (): void => {
-  terminalState.wrapPending = false
-  if (++terminalState.cursor.y > terminalState.windowBottom) {
-    terminalState.cursor.y = terminalState.windowBottom
-    screenScrollUp()
-  }
-}
-
-const backspace = (): void => {
-  if (terminalState.wrapPending) {
-    terminalState.wrapPending = false
-  } else if (terminalState.cursor.x > 0) {
-    terminalState.cursor.x--
-  }
-}
-
-export const getBackspaceInputSequence = (): string => {
-  const { cursor, wrapPending } = terminalState
-  const previousColumn = wrapPending ? cursor.x : cursor.x - 1
-  const wideStart = findWideCharStart(previousColumn, cursor.y)
-
-  return wideStart === null ? '\b' : '\b\b'
-}
-
-const horizontalTab = (): void => {
-  terminalState.wrapPending = false
-  const nextTabStop = (Math.floor(terminalState.cursor.x / 8) + 1) * 8
-  terminalState.cursor.x = Math.min(nextTabStop, SCREEN_WIDTH - 1)
-}
-
-const preparePrintable = (charWidth: number): void => {
-  const { cursor, autoWrapMode, wrapPending } = terminalState
-
-  if (!wrapPending && cursor.x + charWidth <= SCREEN_WIDTH) return
-
-  if (autoWrapMode) {
-    cursor.x = 0
-    lf()
-  } else {
-    cursor.x = Math.max(0, SCREEN_WIDTH - charWidth)
-    terminalState.wrapPending = false
-  }
-}
-
-const advanceAfterPrintable = (charWidth: number): void => {
-  const nextX = terminalState.cursor.x + charWidth
-  if (nextX >= SCREEN_WIDTH) {
-    terminalState.cursor.x = SCREEN_WIDTH - 1
-    terminalState.wrapPending = terminalState.autoWrapMode
-  } else {
-    terminalState.cursor.x = nextX
-    terminalState.wrapPending = false
-  }
-}
-
-export const write = (
-  text: string,
-  terminalRef: RefObject<HTMLCanvasElement | null>,
-  smartMouseBoxRef: RefObject<HTMLDivElement | null>,
-  commandRef: RefObject<HTMLTextAreaElement | null>,
-  options: WriteOptions = {}
-): void => {
-  const { ctx2d, cursor, attr, COLOR } = terminalState
-  const recordHistory = options.recordHistory ?? true
-
-  if (!ctx2d) return
-
-  for (const ch of text) {
-    const charCode = ch.charCodeAt(0)
-    const isPrintable =
-      !terminalState.escape &&
-      charCode >= 32 &&
-      charCode !== 127 &&
-      charCode !== 65533
-    const charWidth = charCode < 0x80 ? 1 : 2
-
-    if (isPrintable) {
-      preparePrintable(charWidth)
-    }
-
-    if (recordHistory) {
-      appendTerminalHistory(ch, { x: cursor.x, y: cursor.y })
-    }
-
-    if (terminalState.escape) {
-      terminalState.escape = terminalState.escape + ch
-      if (endOfEscape()) {
-        applyEscape(terminalRef, recordHistory)
-        terminalState.escape = null
-      }
-    } else {
-      switch (charCode) {
-        case 27:
-          terminalState.escape = '\x1b'
-          break
-
-        case 13:
-          cr()
-          break
-
-        case 10:
-          lf()
-          break
-
-        case 8:
-          backspace()
-          break
-
-        case 9:
-          horizontalTab()
-          break
-
-        case 0: // NULL
-        case 7: // Bell
-        case 24: // ZDLE
-        case 17: // XON
-        case 127: // Delete
-        case 138: // LF (ZMODEM)
-        case 65533: // Unknown
-          break
-
-        default:
-          {
-            if (charCode < 32) break
-
-            const cursor_px = {
-              x: cursor.x * FONT_WIDTH,
-              y: cursor.y * FONT_HEIGHT
-            }
-            let textColor = COLOR[attr.textColor]
-            let backgroundColor = COLOR[attr.backgroundColor]
-
-            if (attr.reversed) {
-              textColor = COLOR[attr.backgroundColor]
-              backgroundColor = COLOR[attr.textColor]
-            }
-
-            clearOverlappingWideChars(
-              cursor.x,
-              cursor.y,
-              charWidth,
-              backgroundColor
-            )
-
-            ctx2d.fillStyle = backgroundColor
-            ctx2d.fillRect(cursor_px.x, cursor_px.y, charWidth * FONT_WIDTH, FONT_HEIGHT)
-            ctx2d.fillStyle = textColor
-            const fontFamily = getTerminalFontForChar(ch)
-            const shouldOverrideFont = fontFamily !== DEFAULT_FONT
-            const previousFont = ctx2d.font
-
-            if (shouldOverrideFont) {
-              ctx2d.font = getTerminalCanvasFont(fontFamily)
-            }
-
-            ctx2d.fillText(ch, cursor_px.x, cursor_px.y)
-
-            if (shouldOverrideFont) {
-              ctx2d.font = previousFont
-            }
-
-            if (charWidth === 2) {
-              terminalState.wideCharCells.add(
-                cellKey(cursor.x, cursor.y)
-              )
-            }
-
-            advanceAfterPrintable(charWidth)
-          }
-          break
-      }
-    }
-  }
-
-  // Rebuild smart mouse once output settles
-  scheduleSmartMouseRebuild(smartMouseBoxRef)
-
-  // Move the command textfield to the cursor position
-  moveCommandInputPosition(terminalRef, commandRef)
-  refreshTerminalInputOverlay()
-}
-
-export const replayTerminalHistory = (
-  terminalRef: RefObject<HTMLCanvasElement | null>,
-  smartMouseBoxRef: RefObject<HTMLDivElement | null>,
-  commandRef: RefObject<HTMLTextAreaElement | null>
-): void => {
-  const history = terminalState.lastPageText
-
-  terminalState.escape = null
-  terminalState.cursor = { x: 0, y: 0 }
-  terminalState.cursorStore = { x: 0, y: 0 }
-  terminalState.attr = { textColor: 15, backgroundColor: 1, reversed: false }
-  terminalState.applicationCursorKeys = false
-  terminalState.autoWrapMode = true
-  terminalState.wrapPending = false
-  terminalState.wideCharCells.clear()
-  terminalState.windowTop = 0
-  terminalState.windowBottom = SCREEN_HEIGHT - 1
-
-  if (terminalState.ctx2d && terminalRef.current) {
-    terminalState.ctx2d.fillStyle =
-      terminalState.COLOR[terminalState.attr.backgroundColor]
-    terminalState.ctx2d.fillRect(
-      0,
-      0,
-      terminalRef.current.width,
-      terminalRef.current.height
-    )
-  }
-
-  write(history, terminalRef, smartMouseBoxRef, commandRef, {
-    recordHistory: false
-  })
-}
-
 export const moveCommandInputPosition = (
   terminalRef: RefObject<HTMLCanvasElement | null>,
   commandRef: RefObject<HTMLTextAreaElement | null>
 ): void => {
-  if (!terminalRef.current || !commandRef.current) return
+  if (!terminalRef.current) return
 
   const bcr = terminalRef.current.getBoundingClientRect()
 
-  terminalState.rate = bcr.width / CANVAS_WIDTH
+  terminalState.rate = bcr.width / CANVAS_WIDTH || 1
+  if (!commandRef.current) return
   const scaledCursorX = terminalState.cursor.x * FONT_WIDTH * terminalState.rate
-  const scaledCursorY = terminalState.cursor.y * FONT_HEIGHT * terminalState.rate
+  const scaledCursorY =
+    terminalState.cursor.y * FONT_HEIGHT * terminalState.rate
 
   const tmLeft = bcr.left + window.pageXOffset
   const tmTop = bcr.top + window.pageYOffset
@@ -760,4 +124,310 @@ export const moveCommandInputPosition = (
   commandRef.current.style.left = `${cmLeft}px`
   commandRef.current.style.top = `${cmTop}px`
   commandRef.current.style.fontSize = `${16 * terminalState.rate}px`
+}
+
+const updatePageColor = (): void => {
+  document.body.style.backgroundColor = terminalState.COLOR[getPageBackground()]
+}
+
+const eraseLine = (y: number, mode: number): void => {
+  const { cursor, attr } = terminalState
+  if (mode === 0) {
+    eraseCells(y, cursor.x, SCREEN_WIDTH, attr.backgroundColor)
+  } else if (mode === 1) {
+    eraseCells(y, 0, cursor.x + 1, attr.backgroundColor)
+  } else if (mode === 2) {
+    eraseCells(y, 0, SCREEN_WIDTH, attr.backgroundColor)
+  }
+}
+
+const eraseDisplay = (mode: number): void => {
+  const { cursor, attr } = terminalState
+  if (mode === 2) {
+    clearPage(attr.backgroundColor)
+    updatePageColor()
+    // Legacy BBS menus expect a full clear to home the cursor as well.
+    cursor.x = 0
+    cursor.y = 0
+    terminalState.wrapPending = false
+  } else if (mode === 3) {
+    clearScrollback()
+  } else if (mode === 0) {
+    eraseLine(cursor.y, 0)
+    for (let y = cursor.y + 1; y < SCREEN_HEIGHT; y++) eraseLine(y, 2)
+  } else if (mode === 1) {
+    for (let y = 0; y < cursor.y; y++) eraseLine(y, 2)
+    eraseLine(cursor.y, 1)
+  }
+}
+
+const lineFeed = (): void => {
+  const { cursor, windowTop, windowBottom, attr } = terminalState
+  terminalState.wrapPending = false
+  if (cursor.y === windowBottom) {
+    scrollRegion(windowTop, windowBottom, attr.backgroundColor)
+  } else {
+    cursor.y = Math.min(cursor.y + 1, SCREEN_HEIGHT - 1)
+  }
+}
+
+const print = (text: string, width: 1 | 2): void => {
+  const { cursor, autoWrapMode, wrapPending, attr } = terminalState
+  if (wrapPending || cursor.x + width > SCREEN_WIDTH) {
+    if (autoWrapMode) {
+      cursor.x = 0
+      lineFeed()
+    } else {
+      cursor.x = SCREEN_WIDTH - width
+    }
+  }
+
+  putCharacter(cursor.x, cursor.y, text, width, attr)
+  const nextX = cursor.x + width
+  terminalState.wrapPending = autoWrapMode && nextX >= SCREEN_WIDTH
+  cursor.x = Math.min(SCREEN_WIDTH - 1, nextX)
+}
+
+const saveCursor = (): void => {
+  terminalState.cursorStore = { ...terminalState.cursor, ...terminalState.attr }
+}
+
+const restoreCursor = (): void => {
+  const { cursor, cursorStore, attr } = terminalState
+  cursor.x = cursorStore.x
+  cursor.y = cursorStore.y
+  terminalState.wrapPending = false
+  attr.textColor = cursorStore.textColor ?? attr.textColor
+  attr.backgroundColor = cursorStore.backgroundColor ?? attr.backgroundColor
+  attr.reversed = cursorStore.reversed ?? attr.reversed
+}
+
+const moveCursor = (x: number, y: number): void => {
+  terminalState.wrapPending = false
+  terminalState.cursor.x = Math.max(0, Math.min(SCREEN_WIDTH - 1, x))
+  terminalState.cursor.y = Math.max(0, Math.min(SCREEN_HEIGHT - 1, y))
+}
+
+const applyCsi = (params: string, final: string): void => {
+  const { cursor, attr } = terminalState
+  const { x, y } = cursor
+  const project = params.startsWith('=')
+  const dec = params.startsWith('?')
+  if (project || dec) params = params.slice(1)
+  if (!/^[0-9;]*$/.test(params)) return
+
+  const parts = params.split(';')
+  const numbers = parts.map(Number)
+  const first = numbers[0]
+  const distance = first || 1
+
+  if (project) {
+    if (final === 'B' && first >= 900 && first <= 999) {
+      print(BLOCKS[first - 901] ?? BLOCKS[0], 2)
+    } else if (final === 'F' && first < 16) {
+      attr.textColor = parts[0] ? first : 15
+    } else if (final === 'G' && first < 16) {
+      attr.backgroundColor = parts[0] ? first : 1
+    }
+    return
+  }
+
+  if (dec) {
+    if (final === 'h' || final === 'l') {
+      const enabled = final === 'h'
+      if (numbers.includes(1)) terminalState.applicationCursorKeys = enabled
+      if (numbers.includes(7)) {
+        terminalState.autoWrapMode = enabled
+        if (!enabled) terminalState.wrapPending = false
+      }
+      if (numbers.includes(25)) terminalState.cursorVisible = enabled
+    }
+    return
+  }
+
+  switch (final) {
+    case 'm':
+      applySgr(parts)
+      break
+    case 'H':
+    case 'f':
+      moveCursor((numbers[1] || 1) - 1, distance - 1)
+      break
+    case 'A':
+      moveCursor(x, y - distance)
+      break
+    case 'B':
+      moveCursor(x, y + distance)
+      break
+    case 'C':
+      moveCursor(x + distance, y)
+      break
+    case 'D':
+      moveCursor(x - distance, y)
+      break
+    case 'E':
+      moveCursor(0, y + distance)
+      break
+    case 'F':
+      moveCursor(0, y - distance)
+      break
+    case 'G':
+      moveCursor(distance - 1, y)
+      break
+    case 'd':
+      moveCursor(x, distance - 1)
+      break
+    case 's':
+      if (!params) saveCursor()
+      break
+    case 'u':
+      if (!params) restoreCursor()
+      break
+    case 'J':
+      eraseDisplay(first)
+      break
+    case 'K':
+      eraseLine(y, first)
+      break
+    case 'r': {
+      const top = distance - 1
+      const bottom = (numbers[1] || SCREEN_HEIGHT) - 1
+      if (top < bottom && bottom < SCREEN_HEIGHT) {
+        terminalState.windowTop = top
+        terminalState.windowBottom = bottom
+        moveCursor(0, 0)
+      }
+      break
+    }
+  }
+}
+
+const ESC = '\x1b'
+const CSI = ESC + '['
+const MAX_ESCAPE_LENGTH = 128
+
+// Parse the grammar separately from the commands we implement. An unsupported
+// final byte (e.g. 'n' in CSI 6 n) must still end its sequence, even when the
+// sequence is split across messages.
+const consumeEscape = (ch: string, code: number): boolean => {
+  const { escape } = terminalState
+  if (ch === ESC) {
+    terminalState.escape = ESC
+    return true
+  }
+  if (!escape) return false
+  if (code === 24 || code === 26) {
+    terminalState.escape = null
+    return true
+  }
+
+  // OSC, DCS, SOS, PM, APC. Discard their payload without buffering it.
+  // ESC followed by backslash also terminates the string via the ESC path.
+  if (escape.length === 2 && ']PX^_'.includes(escape[1])) {
+    if (code === 7 || code === 0x9c) terminalState.escape = null
+    return true
+  }
+
+  if (escape === ESC && '[]PX^_'.includes(ch)) {
+    terminalState.escape += ch
+    return true
+  }
+
+  const csi = escape.startsWith(CSI)
+  const firstFinal = csi ? 0x40 : 0x30
+  if (code >= 0x20 && code < firstFinal) {
+    // Discard excess parameters through the final byte instead of leaking
+    // the rest of an oversized escape onto the screen.
+    if (escape.length < MAX_ESCAPE_LENGTH) {
+      terminalState.escape += ch
+    }
+    return true
+  }
+
+  terminalState.escape = null
+  // Resume normal rendering on malformed input, including Hangul immediately
+  // after a truncated command.
+  if (code < firstFinal || code > 0x7e) return false
+  if (escape.length >= MAX_ESCAPE_LENGTH) return true
+  if (csi) {
+    applyCsi(escape.slice(2), ch)
+  } else if (escape === ESC) {
+    if (ch === '7') saveCursor()
+    if (ch === '8') restoreCursor()
+  }
+  return true
+}
+
+export const getBackspaceInputSequence = (): string => {
+  const { cursor, wrapPending } = terminalState
+  const previousColumn = wrapPending ? cursor.x : cursor.x - 1
+  return isWideCharacter(previousColumn, cursor.y) ? '\b\b' : '\b'
+}
+
+export const write = (
+  text: string,
+  terminalRef: TerminalRef,
+  smartMouseBoxRef: SmartMouseRef,
+  commandRef: CommandRef
+): void => {
+  const { cursor } = terminalState
+  for (const ch of text) {
+    const code = ch.charCodeAt(0)
+    if (consumeEscape(ch, code)) continue
+
+    switch (code) {
+      case 13:
+        moveCursor(0, cursor.y)
+        break
+      case 10:
+        lineFeed()
+        break
+      case 8:
+        if (terminalState.wrapPending) {
+          terminalState.wrapPending = false
+        } else if (cursor.x > 0) {
+          cursor.x--
+        }
+        break
+      case 9:
+        moveCursor((Math.floor(cursor.x / 8) + 1) * 8, cursor.y)
+        break
+      default:
+        if (code >= 32 && code !== 127 && code !== 138 && code !== 65533) {
+          print(ch, code < 0x80 ? 1 : 2)
+        }
+    }
+  }
+
+  renderScreen()
+  moveCommandInputPosition(terminalRef, commandRef)
+  scheduleSmartMouseRebuild(smartMouseBoxRef)
+  refreshTerminalInputOverlay()
+  publishScreen()
+}
+
+export const redrawTerminal = (
+  terminalRef: TerminalRef,
+  smartMouseBoxRef: SmartMouseRef,
+  commandRef: CommandRef,
+  force = true
+): void => {
+  if (force) updatePageColor()
+  renderScreen(force)
+  moveCommandInputPosition(terminalRef, commandRef)
+  rebuildSmartMouse(smartMouseBoxRef)
+  refreshTerminalInputOverlay()
+}
+
+export const replayTerminalHistory = redrawTerminal
+
+export const scrollTerminal = (
+  lines: number,
+  terminalRef: TerminalRef,
+  smartMouseBoxRef: SmartMouseRef,
+  commandRef: CommandRef
+): void => {
+  if (!moveViewport(lines)) return
+  redrawTerminal(terminalRef, smartMouseBoxRef, commandRef, false)
+  publishScreen()
 }

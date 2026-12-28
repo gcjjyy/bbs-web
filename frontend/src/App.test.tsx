@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { vi } from 'vitest'
 import App from './App'
-import { terminalState } from './terminal/state'
+import { putCharacter } from './terminal/screen'
+import { resetTerminalState, terminalState } from './terminal/state'
 
 const { sendTerminalInputMock, setTerminalCompositionMock } = vi.hoisted(
   () => ({
@@ -20,6 +21,8 @@ vi.mock('./terminal/network', () => ({
 
 vi.mock('./terminal/inputOverlay', () => ({
   setupTerminalInputOverlay: vi.fn(),
+  refreshTerminalInputOverlay: vi.fn(),
+  renderTerminalInputOverlay: vi.fn(),
   setTerminalComposition: setTerminalCompositionMock
 }))
 
@@ -42,9 +45,7 @@ const inputValue = (
 beforeEach(() => {
   sendTerminalInputMock.mockClear()
   setTerminalCompositionMock.mockClear()
-  terminalState.cursor = { x: 0, y: 0 }
-  terminalState.wrapPending = false
-  terminalState.wideCharCells.clear()
+  resetTerminalState()
 })
 
 test('renders app component', () => {
@@ -275,12 +276,49 @@ test('sends terminal key sequences on keydown', () => {
 })
 
 test('sends two backspaces after a two-column character', () => {
-  terminalState.cursor = { x: 2, y: 0 }
-  terminalState.wideCharCells.add('0,0')
   render(<App />)
+  terminalState.cursor = { x: 2, y: 0 }
+  putCharacter(0, 0, '한', 2, terminalState.attr)
   const input = screen.getByLabelText('터미널 입력')
 
   fireEvent.keyDown(input, { key: 'Backspace', code: 'Backspace' })
 
   expect(sendTerminalInputMock).toHaveBeenCalledWith('\b\b')
+})
+
+test('mobile Ctrl changes the next key only and arrows use application mode', () => {
+  render(<App />)
+  const field = screen.getByLabelText('터미널 입력')
+  fireEvent.click(screen.getByRole('button', { name: 'Control' }))
+  inputValue(field, 'c', false)
+  inputValue(field, 'c', false)
+  terminalState.applicationCursorKeys = true
+  fireEvent.click(screen.getByRole('button', { name: 'ArrowLeft' }))
+  expect(sendTerminalInputMock.mock.calls).toEqual([
+    ['\x03'],
+    ['c'],
+    ['\x1bOD']
+  ])
+})
+
+test('theme switching keeps the cursor and restores terminal focus immediately', async () => {
+  render(<App />)
+  const field = screen.getByLabelText('터미널 입력')
+  terminalState.cursor = { x: 23, y: 5 }
+  fireEvent.click(screen.getByRole('button', { name: '화면 설정' }))
+  fireEvent.click(await screen.findByText('HERCULES'))
+  expect(terminalState.cursor).toEqual({ x: 23, y: 5 })
+  expect(terminalState.selectedDisplay).toBe('HERCULES')
+  expect(field).toHaveFocus()
+  expect(screen.queryByText(/적용 중/)).toBeNull()
+})
+
+test('the host dialog restores focus after the modal finishes closing', async () => {
+  render(<App />)
+  fireEvent.click(screen.getByRole('button', { name: '호스트 변경' }))
+  fireEvent.click(await screen.findByText('취소'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await waitFor(() =>
+    expect(screen.getByLabelText('터미널 입력')).toHaveFocus()
+  )
 })

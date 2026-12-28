@@ -17,6 +17,7 @@ export interface TextAttribute {
 export interface CursorStore extends Cursor {
   textColor?: number
   backgroundColor?: number
+  reversed?: boolean
 }
 
 // Smart mouse link for clickable areas
@@ -41,14 +42,12 @@ export interface TerminalState {
   cursor: Cursor
   cursorStore: CursorStore
   attr: TextAttribute
-  lastPageText: string
-  lastPageTextPos: Cursor[]
   smartMouse: SmartMouseLink[]
   smartMouseCmd: string | null
   applicationCursorKeys: boolean
+  cursorVisible: boolean
   autoWrapMode: boolean
   wrapPending: boolean
-  wideCharCells: Set<string>
   windowTop: number
   windowBottom: number
   COLOR: string[]

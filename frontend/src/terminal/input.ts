@@ -37,30 +37,20 @@ const modifierCode = (event: TerminalKeyEvent): number =>
   (event.altKey ? 2 : 0) +
   (event.ctrlKey ? 4 : 0)
 
-const modifiedCsi = (
-  event: TerminalKeyEvent,
-  finalChar: string
-): string => {
+const modifiedCsi = (event: TerminalKeyEvent, finalChar: string): string => {
   const modifier = modifierCode(event)
-  return modifier === 1
-    ? `\x1b[${finalChar}`
-    : `\x1b[1;${modifier}${finalChar}`
+  return modifier === 1 ? `\x1b[${finalChar}` : `\x1b[1;${modifier}${finalChar}`
 }
 
-const modifiedTilde = (
-  event: TerminalKeyEvent,
-  keyCode: number
-): string => {
+const modifiedTilde = (event: TerminalKeyEvent, keyCode: number): string => {
   const modifier = modifierCode(event)
-  return modifier === 1
-    ? `\x1b[${keyCode}~`
-    : `\x1b[${keyCode};${modifier}~`
+  return modifier === 1 ? `\x1b[${keyCode}~` : `\x1b[${keyCode};${modifier}~`
 }
 
 const controlSequence = (event: TerminalKeyEvent): string | null => {
   const key = event.key.toLowerCase()
 
-  if (key >= 'a' && key <= 'z') {
+  if (/^[a-z]$/.test(key)) {
     return String.fromCharCode(key.charCodeAt(0) - 96)
   }
 

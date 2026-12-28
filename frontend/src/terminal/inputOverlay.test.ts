@@ -80,3 +80,10 @@ test('blinks the cursor every 675 milliseconds', () => {
     vi.useRealTimers()
   }
 })
+
+test('respects the remote cursor visibility without hiding composition', () => {
+  terminalState.cursorVisible = false
+  setTerminalComposition('한')
+  expect(ctx.fillRect).not.toHaveBeenCalledWith(40, 32, 8, 16)
+  expect(ctx.fillText).toHaveBeenCalledWith('한', 24, 32)
+})

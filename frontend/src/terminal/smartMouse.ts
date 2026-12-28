@@ -1,8 +1,10 @@
 import {
   FONT_WIDTH,
   FONT_HEIGHT,
-  SMART_MOUSE_BORDER
+  SMART_MOUSE_BORDER,
+  SCREEN_HEIGHT
 } from '../constants/terminalConfig'
+import { getScrollOffset, getVisibleRow } from './screen'
 import { terminalState } from './state'
 import type { SmartMousePattern, SmartMouseLink } from '../types/terminal'
 import type { RefObject } from 'react'
@@ -17,171 +19,142 @@ const SMART_MOUSE_PATTERNS: SmartMousePattern[] = [
   { pattern: /\(([a-z]+)\)/gi, captureOnly: true }, // (x)
   { pattern: /\[([a-z0-9]+)\]/gi, captureOnly: true }, // [x]
   { pattern: /(https?:\/\/[a-z0-9./?&_=#-]+)/gi, captureOnly: false }, // URL
-  { pattern: /([0-9]+) +.+ +[0-9-]+ +[0-9]+ + [0-9]+ +.*/gi, captureOnly: false }, // Article
+  {
+    pattern: /([0-9]+) +.+ +[0-9-]+ +[0-9]+ + [0-9]+ +.*/gi,
+    captureOnly: false
+  }, // Article
   { pattern: /([0-9]+) +[0-9.]+ .*/gi, captureOnly: false }, // News (JTBC)
   { pattern: /([0-9]+) +.+ +[0-9-]+ .*/gi, captureOnly: false }, // News (Oh my news, IT news)
-  { pattern: /([0-9]+) +(JTBC|오마이뉴스|전자신문|속보|정치|연예|전체기사|주요기사|사회|오늘의 뉴스|게임)/gi, captureOnly: false } // News Titles
+  {
+    pattern:
+      /([0-9]+) +(JTBC|오마이뉴스|전자신문|속보|정치|연예|전체기사|주요기사|사회|오늘의 뉴스|게임)/gi,
+    captureOnly: false
+  } // News Titles
 ]
 
-// Rebuilding scans the whole page text with every pattern, so writes
-// debounce it until output has settled
+type SmartMouseRef = RefObject<HTMLDivElement | null>
 const REBUILD_DEBOUNCE_MS = 50
 let rebuildTimer: ReturnType<typeof setTimeout> | null = null
 
-export const scheduleSmartMouseRebuild = (
-  smartMouseBoxRef: RefObject<HTMLDivElement | null>
-): void => {
+export const hideSmartMouse = (box: SmartMouseRef): void => {
+  if (box.current) box.current.style.visibility = 'hidden'
+  terminalState.smartMouseCmd = null
+}
+
+const invalidateLinks = (box: SmartMouseRef): void => {
   if (rebuildTimer !== null) {
     clearTimeout(rebuildTimer)
+    rebuildTimer = null
   }
+  hideSmartMouse(box)
+  terminalState.smartMouse = []
+}
+
+export const scheduleSmartMouseRebuild = (box: SmartMouseRef): void => {
+  // Never let a click use an old command while new output is settling.
+  invalidateLinks(box)
+  if (getScrollOffset()) return
   rebuildTimer = setTimeout(() => {
     rebuildTimer = null
-    rebuildSmartMouse(smartMouseBoxRef)
+    rebuildSmartMouse(box)
   }, REBUILD_DEBOUNCE_MS)
 }
 
-export const stripAnsiColorCodes = (text: string): string =>
-  text.replace(new RegExp(String.raw`\x1b\[=.{1,3}[FG]`, 'gi'), '').trim()
-
-export const rebuildSmartMouse = (smartMouseBoxRef: RefObject<HTMLDivElement | null>): void => {
-  terminalState.smartMouse = []
-  if (smartMouseBoxRef.current) {
-    smartMouseBoxRef.current.style.visibility = 'hidden'
+const findLinks = (y: number): SmartMouseLink[] => {
+  // Regex indexes are UTF-16 offsets. Build a map to the actual terminal
+  // columns so that Korean text and font fallback never skew a hit box.
+  const { cells } = getVisibleRow(y)
+  let text = ''
+  const columns: number[] = []
+  for (let x = 0; x < cells.length; x++) {
+    const glyph = cells[x].text
+    for (let i = 0; i < glyph.length; i++) columns.push(x)
+    text += glyph
   }
+  columns.push(cells.length)
+  text = text.trimEnd()
+  if (!text) return []
 
+  const rate = terminalState.rate
+  const candidates: SmartMouseLink[] = []
   for (const { pattern, captureOnly } of SMART_MOUSE_PATTERNS) {
-    let result: RegExpExecArray | null = null
-    while ((result = pattern.exec(terminalState.lastPageText))) {
-      // Remove ANSI escape code
-      const fullMatch = stripAnsiColorCodes(result[0])
-      const command = stripAnsiColorCodes(result[1])
-
-      let linkX: number
-      let linkWidth: number
-      if (captureOnly) {
-        // Highlight only the captured group
-        const captureOffset = result[0].indexOf(result[1])
-        const captureIndex = result.index + captureOffset
-        linkX = terminalState.lastPageTextPos[captureIndex].x * FONT_WIDTH * terminalState.rate
-        linkWidth = (terminalState.ctx2d?.measureText(command).width ?? 0) * terminalState.rate
-      } else {
-        // Highlight full match
-        linkX = terminalState.lastPageTextPos[result.index].x * FONT_WIDTH * terminalState.rate
-        linkWidth = (terminalState.ctx2d?.measureText(fullMatch).width ?? 0) * terminalState.rate
-      }
-
-      const link: SmartMouseLink = {
-        command: command,
+    for (const match of text.matchAll(pattern)) {
+      const command = match[1]
+      const start = match.index + (captureOnly ? match[0].indexOf(command) : 0)
+      const end = start + (captureOnly ? command : match[0].trimEnd()).length
+      candidates.push({
+        command,
         px: {
-          x: linkX,
-          y: terminalState.lastPageTextPos[result.index].y * FONT_HEIGHT * terminalState.rate,
-          width: linkWidth,
-          height: FONT_HEIGHT * terminalState.rate
+          x: columns[start] * FONT_WIDTH * rate,
+          y: y * FONT_HEIGHT * rate,
+          width: (columns[end] - columns[start]) * FONT_WIDTH * rate,
+          height: FONT_HEIGHT * rate
         }
-      }
-      terminalState.smartMouse.push(link)
+      })
     }
   }
 
-  // Remove overlapping smart mouse areas on the same line, keep the leftmost one
-  const filtered: SmartMouseLink[] = []
-  for (const sm of terminalState.smartMouse) {
-    let dominated = false
-    for (const other of filtered) {
-      // Check if on the same line
-      if (sm.px.y === other.px.y) {
-        // Check if overlapping
-        const smRight = sm.px.x + sm.px.width
-        const otherRight = other.px.x + other.px.width
-        if (!(smRight <= other.px.x || sm.px.x >= otherRight)) {
-          // Overlapping: keep only the leftmost one
-          if (other.px.x <= sm.px.x) {
-            dominated = true
-            break
-          }
-        }
-      }
-    }
-    if (!dominated) {
-      // Also remove any existing items that this one dominates (if sm is more left)
-      for (let i = filtered.length - 1; i >= 0; i--) {
-        const other = filtered[i]
-        if (sm.px.y === other.px.y) {
-          const smRight = sm.px.x + sm.px.width
-          const otherRight = other.px.x + other.px.width
-          if (!(smRight <= other.px.x || sm.px.x >= otherRight)) {
-            if (sm.px.x < other.px.x) {
-              filtered.splice(i, 1)
-            }
-          }
-        }
-      }
-      filtered.push(sm)
-    }
+  // Prefer the leftmost matching command in each overlapping group.
+  candidates.sort((a, b) => a.px.x - b.px.x)
+  let right = 0
+  return candidates.filter(({ px }) => {
+    if (px.x < right) return false
+    right = px.x + px.width
+    return true
+  })
+}
+
+export const rebuildSmartMouse = (box: SmartMouseRef): void => {
+  invalidateLinks(box)
+  if (getScrollOffset()) return
+  for (let y = 0; y < SCREEN_HEIGHT; y++) {
+    terminalState.smartMouse.push(...findLinks(y))
   }
-  terminalState.smartMouse = filtered
 }
 
 export const handleMouseMove = (
   clientX: number,
   clientY: number,
   terminalRef: RefObject<HTMLCanvasElement | null>,
-  smartMouseBoxRef: RefObject<HTMLDivElement | null>
-): void => {
-  if (!terminalRef.current || !smartMouseBoxRef.current) return
+  box: SmartMouseRef
+): boolean => {
+  if (!terminalRef.current || !box.current) return false
 
-  const mouseX = clientX - terminalRef.current.getBoundingClientRect().left
-  const mouseY = clientY - terminalRef.current.getBoundingClientRect().top
+  const { left, top } = terminalRef.current.getBoundingClientRect()
+  const x = clientX - left
+  const y = clientY - top
+  const link = terminalState.smartMouse.find(
+    ({ px }) =>
+      x >= px.x && y >= px.y && x < px.x + px.width && y < px.y + px.height
+  )
 
-  for (const sm of terminalState.smartMouse) {
-    if (
-      mouseX >= sm.px.x &&
-      mouseY >= sm.px.y &&
-      mouseX < sm.px.x + sm.px.width &&
-      mouseY < sm.px.y + sm.px.height
-    ) {
-      // Internally set the smart mouse command
-      terminalState.smartMouseCmd = sm.command
-
-      // Move smart mouse box to the position
-      smartMouseBoxRef.current.style.left =
-        sm.px.x -
-        SMART_MOUSE_BORDER +
-        terminalRef.current.getBoundingClientRect().left +
-        window.pageXOffset +
-        'px'
-      smartMouseBoxRef.current.style.top =
-        sm.px.y -
-        SMART_MOUSE_BORDER +
-        terminalRef.current.getBoundingClientRect().top +
-        window.pageYOffset +
-        'px'
-      smartMouseBoxRef.current.style.width =
-        sm.px.width + 2 * SMART_MOUSE_BORDER + 'px'
-      smartMouseBoxRef.current.style.height =
-        sm.px.height + 2 * SMART_MOUSE_BORDER + 'px'
-      smartMouseBoxRef.current.style.visibility = 'visible'
-
-      return
-    }
+  if (!link || getScrollOffset()) {
+    hideSmartMouse(box)
+    return false
   }
 
-  // If no smart mouse position has detected, hide the smart mouse box
-  smartMouseBoxRef.current.style.visibility = 'hidden'
+  terminalState.smartMouseCmd = link.command
+  const { px } = link
+  const border = SMART_MOUSE_BORDER
+  const style = box.current.style
+  style.left = px.x - border + left + window.pageXOffset + 'px'
+  style.top = px.y - border + top + window.pageYOffset + 'px'
+  style.width = px.width + 2 * border + 'px'
+  style.height = px.height + 2 * border + 'px'
+  style.visibility = 'visible'
+  return true
 }
 
 export const handleSmartMouseClick = (
-  smartMouseBoxRef: RefObject<HTMLDivElement | null>,
+  box: SmartMouseRef,
   enterCommand: (command: string) => void
 ): void => {
-  if (terminalState.smartMouseCmd && /https?:\/\//.exec(terminalState.smartMouseCmd)) {
-    window.open(terminalState.smartMouseCmd, '_blank')
-  } else if (terminalState.smartMouseCmd) {
-    enterCommand(terminalState.smartMouseCmd)
+  const { smartMouseCmd } = terminalState
+  hideSmartMouse(box)
+  if (!smartMouseCmd || getScrollOffset()) return
+  if (/^https?:\/\//i.test(smartMouseCmd)) {
+    window.open(smartMouseCmd, '_blank', 'noopener,noreferrer')
+  } else {
+    enterCommand(smartMouseCmd)
   }
-
-  if (smartMouseBoxRef.current) {
-    smartMouseBoxRef.current.style.visibility = 'hidden'
-  }
-  terminalState.smartMouseCmd = ''
 }

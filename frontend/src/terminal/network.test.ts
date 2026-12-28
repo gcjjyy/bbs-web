@@ -2,6 +2,7 @@ import { vi, type Mock } from 'vitest'
 type Handler = (...args: unknown[]) => void
 
 interface FakeSocket {
+  connected: boolean
   handlers: Record<string, Handler[]>
   on: (event: string, handler: Handler) => FakeSocket
   emit: Mock
@@ -13,6 +14,7 @@ interface FakeSocket {
 function createFakeSocket(): FakeSocket {
   const socket: FakeSocket = {
     handlers: {},
+    connected: true,
     on(event, handler) {
       socket.handlers[event] = socket.handlers[event] ?? []
       socket.handlers[event].push(handler)
@@ -39,7 +41,8 @@ vi.mock('socket.io-client', () => ({
 
 import { TextEncoder } from 'util'
 import io from 'socket.io-client'
-import { setupNetwork } from './network'
+import { getVisibleText } from './screen'
+import { setupNetwork, enterCommand, sendTerminalInput } from './network'
 import { resetTerminalState, terminalState } from './state'
 
 const ioMock = io as unknown as Mock
@@ -79,13 +82,13 @@ test('reconnect resets terminal state and announces the new session', () => {
 
   mockSocket.fire('connect')
   mockSocket.fire('data', new TextEncoder().encode('old session screen').buffer)
-  expect(terminalState.lastPageText).toContain('old session screen')
+  expect(getVisibleText()).toContain('old session screen')
 
   mockSocket.fire('disconnect')
   mockSocket.fire('connect')
 
-  expect(terminalState.lastPageText).not.toContain('old session screen')
-  expect(terminalState.lastPageText).toContain('재접속되었습니다')
+  expect(getVisibleText()).not.toContain('old session screen')
+  expect(getVisibleText()).toContain('재접속되었습니다')
 })
 
 test('first connect does not announce a reconnect', () => {
@@ -93,7 +96,7 @@ test('first connect does not announce a reconnect', () => {
 
   mockSocket.fire('connect')
 
-  expect(terminalState.lastPageText).not.toContain('재접속되었습니다')
+  expect(getVisibleText()).not.toContain('재접속되었습니다')
 })
 
 test('bbs-error messages are written to the terminal', () => {
@@ -102,7 +105,7 @@ test('bbs-error messages are written to the terminal', () => {
   mockSocket.fire('connect')
   mockSocket.fire('bbs-error', { message: 'BBS disconnected' })
 
-  expect(terminalState.lastPageText).toContain('BBS disconnected')
+  expect(getVisibleText()).toContain('BBS disconnected')
 })
 
 test('connects without a bbs query when no host override is given', () => {
@@ -119,5 +122,63 @@ test('sends the requested host/port as a handshake query', () => {
   })
 
   const options = ioMock.mock.calls[0]![1] as { query?: unknown }
-  expect(options.query).toEqual({ bbsAddr: 'other.example.com', bbsPort: '1234' })
+  expect(options.query).toEqual({
+    bbsAddr: 'other.example.com',
+    bbsPort: '1234'
+  })
+})
+
+test('never inherits the page path or URL query and tries polling', () => {
+  history.replaceState(null, '', '/index.html?source=bookmark')
+  try {
+    setup()
+    expect(ioMock).toHaveBeenCalledWith(
+      window.location.origin,
+      expect.objectContaining({
+        transports: ['websocket', 'polling'],
+        tryAllTransports: true
+      })
+    )
+  } finally {
+    history.replaceState(null, '', '/')
+  }
+})
+
+test('does not buffer input across sessions or during a transfer', () => {
+  const onReset = vi.fn()
+  const isTransferring = vi.fn(() => false)
+  setupNetwork(terminalRef, smartMouseBoxRef, commandRef, vi.fn(), undefined, {
+    onReset,
+    isTransferring
+  })
+  mockSocket.fire('connect')
+  sendTerminalInput('too early')
+  mockSocket.fire('bbs-connected', { addr: 'example.org', port: 23 })
+  sendTerminalInput('ok')
+  isTransferring.mockReturnValue(true)
+  enterCommand('1')
+  isTransferring.mockReturnValue(false)
+  mockSocket.fire('disconnect')
+  enterCommand('2')
+  sendTerminalInput('late')
+  mockSocket.fire('connect')
+  expect(onReset).toHaveBeenCalledOnce()
+  expect(mockSocket.emit.mock.calls).toEqual([['data', 'ok']])
+})
+
+test('reports a bridge failure only once across retries', () => {
+  setup()
+  mockSocket.fire('connect_error', new Error('offline'))
+  mockSocket.fire('connect_error', new Error('offline'))
+  expect(getVisibleText().match(/중계 서버/g)).toHaveLength(1)
+})
+
+test('ignores queued binary transfer frames after cancellation', () => {
+  setup()
+  mockSocket.fire('connect')
+  mockSocket.fire('data', new TextEncoder().encode('late binary').buffer, {
+    zmodem: true
+  })
+  mockSocket.fire('data', new TextEncoder().encode('menu').buffer)
+  expect(getVisibleText()).toBe('menu')
 })

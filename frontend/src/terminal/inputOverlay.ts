@@ -10,6 +10,7 @@ import {
   getTerminalFontForChar
 } from '../utils/terminalFont'
 import { terminalState } from './state'
+import { getScrollOffset } from './screen'
 
 let overlayCanvas: HTMLCanvasElement | null = null
 let compositionText = ''
@@ -29,7 +30,7 @@ const restartCursorBlink = (): void => {
   }
 
   cursorVisible = true
-  if (!overlayCanvas) return
+  if (!overlayCanvas || getScrollOffset() > 0) return
 
   cursorBlinkTimer = setInterval(() => {
     cursorVisible = !cursorVisible
@@ -47,9 +48,7 @@ const getInputColors = (): { text: string; background: string } => {
     : { text, background }
 }
 
-const movePreviewToNextLine = (
-  position: { x: number; y: number }
-): void => {
+const movePreviewToNextLine = (position: { x: number; y: number }): void => {
   position.x = 0
   position.y = Math.min(position.y + 1, SCREEN_HEIGHT - 1)
 }
@@ -61,6 +60,7 @@ export const renderTerminalInputOverlay = (): void => {
   if (!ctx) return
 
   ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height)
+  if (getScrollOffset() > 0) return
 
   const position = { ...terminalState.cursor }
   const colors = getInputColors()
@@ -70,7 +70,11 @@ export const renderTerminalInputOverlay = (): void => {
     const charWidth = ch.charCodeAt(0) < 0x80 ? 1 : 2
 
     if (wrapPending || position.x + charWidth > SCREEN_WIDTH) {
-      movePreviewToNextLine(position)
+      if (terminalState.autoWrapMode) {
+        movePreviewToNextLine(position)
+      } else {
+        position.x = SCREEN_WIDTH - charWidth
+      }
       wrapPending = false
     }
 
@@ -83,23 +87,18 @@ export const renderTerminalInputOverlay = (): void => {
     ctx.font = getTerminalCanvasFont(getTerminalFontForChar(ch))
     ctx.textBaseline = 'top'
     ctx.fillText(ch, px, py)
-    ctx.fillRect(
-      px,
-      py + FONT_HEIGHT - 1,
-      charWidth * FONT_WIDTH,
-      1
-    )
+    ctx.fillRect(px, py + FONT_HEIGHT - 1, charWidth * FONT_WIDTH, 1)
 
     const nextX = position.x + charWidth
     if (nextX >= SCREEN_WIDTH) {
       position.x = SCREEN_WIDTH - 1
-      wrapPending = true
+      wrapPending = terminalState.autoWrapMode
     } else {
       position.x = nextX
     }
   }
 
-  if (cursorVisible) {
+  if (cursorVisible && terminalState.cursorVisible) {
     ctx.fillStyle = CURSOR_COLOR
     ctx.fillRect(
       position.x * FONT_WIDTH,

@@ -1,8 +1,7 @@
 import debugFactory from 'debug'
 import io from 'socket.io-client'
-import { Buffer } from 'buffer'
 import { resetTerminalState, terminalState } from './state'
-import { write } from './emulation'
+import { redrawTerminal, write } from './emulation'
 import type { RefObject } from 'react'
 
 const debug = debugFactory('bbs-web')
@@ -13,7 +12,9 @@ export type DataInterceptor = (data: ArrayBuffer) => boolean
 // Store the data interceptor for dynamic updates
 let dataInterceptor: DataInterceptor | null = null
 
-export const setDataInterceptor = (interceptor: DataInterceptor | null): void => {
+export const setDataInterceptor = (
+  interceptor: DataInterceptor | null
+): void => {
   dataInterceptor = interceptor
 }
 
@@ -22,21 +23,44 @@ export interface BBSTarget {
   port: number
 }
 
+export interface BBSConfig extends BBSTarget {
+  allowedTargets?: BBSTarget[]
+}
+
+export type ConnectionState =
+  | { phase: 'connecting' | 'offline' }
+  | { phase: 'error'; message: string }
+  | { phase: 'online'; target: BBSTarget; since: number }
+
+interface SessionHandlers {
+  onState?: (state: ConnectionState) => void
+  onReset?: () => void
+  isTransferring?: () => boolean
+  beforeWrite?: () => void
+}
+
+let ready = false
+let isTransferring: SessionHandlers['isTransferring']
+
 export const setupNetwork = (
   terminalRef: RefObject<HTMLCanvasElement | null>,
   smartMouseBoxRef: RefObject<HTMLDivElement | null>,
   commandRef: RefObject<HTMLTextAreaElement | null>,
   focusCommand: () => void,
-  bbsTarget?: BBSTarget
+  bbsTarget?: BBSTarget,
+  handlers: SessionHandlers = {}
 ): void => {
-  const host = window.location.href
+  const host = window.location.origin
+  const decoder = new TextDecoder()
 
   disconnectSocket()
 
-  debug('Start connecting...')
+  handlers.onState?.({ phase: 'connecting' })
+  isTransferring = handlers.isTransferring
   terminalState.io = io(host, {
     // Prefer WebSocket for better performance, fallback to polling if blocked by proxy
     transports: ['websocket', 'polling'],
+    tryAllTransports: true,
     // Tell the server which BBS to dial; omitted on the initial connection
     // so the server falls back to its own configured default
     ...(bbsTarget && {
@@ -49,29 +73,38 @@ export const setupNetwork = (
   // reflects reality
   let wasDisconnected = false
 
-  terminalState.io.on('connect', () => {
-    debug('Connected')
-    focusCommand()
+  let lastError = ''
+  const reportError = (message: string) => {
+    ready = false
+    handlers.onState?.({ phase: 'error', message })
+    if (lastError !== message)
+      write(
+        '\r\n' + message + '\r\n',
+        terminalRef,
+        smartMouseBoxRef,
+        commandRef
+      )
+    lastError = message
+  }
 
+  terminalState.io.on('connect_error', (error) => {
+    debug('Bridge unavailable: %s', error.message)
+    reportError('중계 서버에 연결할 수 없습니다.')
+  })
+
+  terminalState.io.on('bbs-connected', (target: BBSTarget) => {
+    ready = true
+    handlers.onState?.({ phase: 'online', target, since: Date.now() })
+    focusCommand()
+  })
+
+  terminalState.io.on('connect', () => {
+    lastError = ''
+    handlers.onState?.({ phase: 'connecting' })
     const isReconnect = wasDisconnected
     wasDisconnected = false
-    if (isReconnect) {
-      resetTerminalState()
-    }
-
-    if (terminalState.ctx2d && terminalRef.current) {
-      terminalState.ctx2d.fillStyle = terminalState.COLOR[terminalState.attr.backgroundColor]
-      terminalState.ctx2d.fillRect(
-        0,
-        0,
-        terminalRef.current.width,
-        terminalRef.current.height
-      )
-    }
-
-    // Clear whole webpage
-    document.getElementsByTagName('body')[0].style.backgroundColor =
-      terminalState.COLOR[terminalState.attr.backgroundColor]
+    resetTerminalState()
+    redrawTerminal(terminalRef, smartMouseBoxRef, commandRef)
 
     if (isReconnect) {
       write(
@@ -85,43 +118,53 @@ export const setupNetwork = (
 
   terminalState.io.on('disconnect', () => {
     debug('Disconnected')
+    ready = false
     wasDisconnected = true
-    write('접속이 종료되었습니다.\r\n', terminalRef, smartMouseBoxRef, commandRef)
+    handlers.onReset?.()
+    if (lastError) return
+    handlers.onState?.({ phase: 'offline' })
+    write(
+      '접속이 종료되었습니다.\r\n',
+      terminalRef,
+      smartMouseBoxRef,
+      commandRef
+    )
   })
 
   terminalState.io.on('bbs-error', (payload: { message?: string }) => {
     const message = payload?.message ?? 'BBS 연결 오류'
-    debug(`BBS error: ${message}`)
-    write(`\r\n${message}\r\n`, terminalRef, smartMouseBoxRef, commandRef)
+    reportError(message)
   })
 
-  terminalState.io.on('data', (data: ArrayBuffer) => {
-    // Try data interceptor first (for ZMODEM)
-    if (dataInterceptor && dataInterceptor(data)) {
-      // Data was consumed by interceptor
-      return
+  terminalState.io.on(
+    'data',
+    (data: ArrayBuffer, frame?: { zmodem: boolean }) => {
+      // Try data interceptor first (for ZMODEM)
+      if (dataInterceptor?.(data) || frame?.zmodem) {
+        // Ignore binary batches already in flight when a transfer was cancelled.
+        return
+      }
+
+      handlers.beforeWrite?.()
+      write(decoder.decode(data), terminalRef, smartMouseBoxRef, commandRef)
     }
-
-    write(Buffer.from(data).toString(), terminalRef, smartMouseBoxRef, commandRef)
-  })
-
+  )
 }
 
 export const enterCommand = (command: string): void => {
-  if (command) {
-    terminalState.io?.emit('data', `${command}\r\n`)
-  } else {
-    terminalState.io?.emit('data', '\r\n')
-  }
+  sendTerminalInput(command + '\r\n')
 }
 
 export const sendTerminalInput = (data: string): void => {
-  if (data) {
-    terminalState.io?.emit('data', data)
+  // Socket.IO otherwise buffers offline keystrokes for the next login.
+  if (data && ready && terminalState.io?.connected && !isTransferring?.()) {
+    terminalState.io.emit('data', data)
   }
 }
 
 export const disconnectSocket = (): void => {
+  ready = false
+  isTransferring = undefined
   if (!terminalState.io) return
 
   terminalState.io.removeAllListeners()

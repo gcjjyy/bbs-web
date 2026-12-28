@@ -12,11 +12,8 @@ export const SCREEN_HEIGHT: number = 33
 export const SMART_MOUSE_BORDER: number = 2
 
 // Available display themes
-export const DISPLAYS: readonly string[] = ['VGA', 'ACI', 'HERCULES'] as const
+export const DISPLAYS = ['VGA', 'ACI', 'HERCULES'] as const
 
 // Default selected font
 export const DEFAULT_FONT: string = 'NeoDunggeunmo'
 export const BOX_DRAWING_FONT: string = 'IyagiGGC'
-
-// Maximum file size for upload (512MB)
-export const MAX_FILE_SIZE: number = 512 * 1024 * 1024
