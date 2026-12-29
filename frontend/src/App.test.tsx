@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { vi } from 'vitest'
 import cookies from 'browser-cookies'
@@ -326,17 +327,27 @@ test('the host dialog restores focus after the modal finishes closing', async ()
 })
 
 test('F10 opens the menu during startup without sending keys to the BBS', async () => {
-  render(<App />)
+  const { container } = render(
+    <>
+      <style>{readFileSync('src/components/startup.css', 'utf8')}</style>
+      <App />
+    </>
+  )
   const input = screen.getByLabelText('터미널 입력')
   expect(
     screen.getByRole('button', { name: '이야기 시작 화면 닫기' })
-  ).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '도스박물관' })).toBeVisible()
+  ).toBeVisible()
+  const layers = ['.iyagi-menu', '.viewport', '.connection-bar'].map(
+    (selector) => container.querySelector(selector)
+  )
+  for (const layer of layers) expect(layer).not.toBeVisible()
 
   fireEvent.keyDown(input, { key: 'F10' })
   expect(
     screen.queryByRole('button', { name: '이야기 시작 화면 닫기' })
   ).toBeNull()
+  for (const layer of layers) expect(layer).toBeVisible()
+  expect(screen.getByRole('button', { name: '도스박물관' })).toBeVisible()
   expect(screen.getByRole('menu', { name: '특수기능' })).toBeVisible()
   expect(screen.getByText('전화 걸기').closest('button')).toHaveFocus()
   const press = (key: string) =>

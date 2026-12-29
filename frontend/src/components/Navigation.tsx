@@ -212,7 +212,7 @@ export default function Navigation(props: Props) {
     }
   ]
   const open = (index: number) => {
-    if (column < 0 && props.mobile) props.onMenuOpen()
+    if (column < 0) props.onMenuOpen()
     previous.current = index
     setColumn(index)
     setRow(positions.current[index])

@@ -181,9 +181,6 @@
   main[data-zoom='1'] :is(.screen-frame, .mobile-status) {
     max-width: 640px;
   }
-  .screen-frame:has(.iyagi-boot) .viewport {
-    visibility: hidden;
-  }
   .screen-frame .viewport {
     height: 100%;
     max-height: none;
