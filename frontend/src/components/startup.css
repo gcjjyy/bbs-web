@@ -17,20 +17,10 @@ button.iyagi-startup {
   outline: 1px dotted #fff;
   outline-offset: -2px;
 }
-/* Keep the live layout measured and F10 active while the opening owns the
-   desktop. The About card still overlays the terminal. */
-main[data-mobile='false'] .communication-screen:has(.iyagi-boot) {
-  position: static;
-}
-main[data-mobile='false']
-  .console-shell:has(.iyagi-boot)
-  :is(.iyagi-menu, .connection-bar, .key-bar),
+/* Keep the menu and live terminal in place for the transition and F10. */
+main[data-mobile='false'] .communication-screen:has(.iyagi-boot) .iyagi-menu,
 .screen-frame:has(.iyagi-boot) .viewport {
   visibility: hidden;
-}
-/* The CRT filter leaves transparent pixels along the curved edges. */
-button.iyagi-startup:has(.iyagi-boot) {
-  background: #000;
 }
 .iyagi-boot {
   position: absolute;
@@ -65,6 +55,9 @@ button.iyagi-startup:has(.iyagi-boot) {
 /* In text mode the two halves of the DOS screen move off in 8px columns. */
 .console-shell:has(.iyagi-loading) {
   background: #000;
+}
+.communication-screen:has(.iyagi-loading) + .connection-bar {
+  visibility: hidden;
 }
 .iyagi-loading {
   display: block;

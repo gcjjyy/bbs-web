@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { vi } from 'vitest'
 import cookies from 'browser-cookies'
 import { setupNetwork } from './terminal/network'
@@ -326,13 +326,16 @@ test('the host dialog restores focus after the modal finishes closing', async ()
   )
 })
 
-test('F10 opens the menu during startup without sending keys to the BBS', async () => {
-  const { container } = render(
+const renderWithStartupStyles = () =>
+  render(
     <>
       <style>{readFileSync('src/components/startup.css', 'utf8')}</style>
       <App />
     </>
   )
+
+test('F10 opens the menu during startup without sending keys to the BBS', async () => {
+  const { container } = renderWithStartupStyles()
   const input = screen.getByLabelText('터미널 입력')
   expect(
     screen.getByRole('button', { name: '이야기 시작 화면 닫기' })
@@ -473,11 +476,28 @@ describe('display preferences', () => {
     }
   })
 
-  test('applies saved CRT settings during boot and in the terminal', () => {
+  test('keeps CRT effects without displacing the opening or terminal pixels', () => {
     cookies.set('crt', 'on')
     const { container } = render(<App />)
     expect(container.querySelector('.iyagi-boot')).toHaveClass('crt')
     expect(container.querySelector('.terminal-canvas-stack')).toHaveClass('crt')
+    expect(container.querySelector('.ghost')).toBeInTheDocument()
+    expect(container.querySelectorAll('feDisplacementMap').length).toBe(0)
+  })
+
+  test('shows the status line below the graphics while keeping the menu hidden', () => {
+    vi.useFakeTimers()
+    try {
+      const { container } = renderWithStartupStyles()
+      const status = container.querySelector('.connection-bar')
+      expect(status).not.toBeVisible()
+      act(() => vi.advanceTimersByTime(2500))
+      expect(container.querySelector('.iyagi-title-card')).toBeVisible()
+      expect(container.querySelector('.iyagi-menu')).not.toBeVisible()
+      expect(status).toBeVisible()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

@@ -17,7 +17,6 @@ import {
   handleSmartMouseClick,
   hideSmartMouse
 } from '../terminal/smartMouse'
-import CrtFilter from './CrtFilter'
 import { enterCommand } from '../terminal/network'
 
 export type Selection = { start: CellPoint; end: CellPoint }
@@ -136,54 +135,51 @@ export default function ScreenSurface({
     drag.current = null
   }
   return (
-    <>
-      {crt && <CrtFilter />}
-      <div className="viewport" onScroll={() => hideSmartMouse(box)}>
-        <div className={'terminal-canvas-stack' + (crt ? ' crt' : '')}>
+    <div className="viewport" onScroll={() => hideSmartMouse(box)}>
+      <div className={'terminal-canvas-stack' + (crt ? ' crt' : '')}>
+        <canvas
+          ref={canvas}
+          width={CANVAS_WIDTH}
+          height={CANVAS_HEIGHT}
+          className="terminal-canvas"
+          aria-label="BBS 터미널 화면"
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={() => {
+            moved.current = true
+            drag.current = null
+          }}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            // Touch generates a compatibility mousedown after pointerup.
+            // Focus in the trusted click so the browser keeps the keyboard.
+            if (!moved.current) focus()
+          }}
+          onLostPointerCapture={() => {
+            drag.current = null
+          }}
+          onPointerLeave={() => hideSmartMouse(box)}
+        />
+        {crt && (
           <canvas
-            ref={canvas}
+            ref={ghost}
             width={CANVAS_WIDTH}
             height={CANVAS_HEIGHT}
-            className="terminal-canvas"
-            aria-label="BBS 터미널 화면"
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={() => {
-              moved.current = true
-              drag.current = null
-            }}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              // Touch generates a compatibility mousedown after pointerup.
-              // Focus in the trusted click so the browser keeps the keyboard.
-              if (!moved.current) focus()
-            }}
-            onLostPointerCapture={() => {
-              drag.current = null
-            }}
-            onPointerLeave={() => hideSmartMouse(box)}
-          />
-          {crt && (
-            <canvas
-              ref={ghost}
-              width={CANVAS_WIDTH}
-              height={CANVAS_HEIGHT}
-              className="ghost"
-              aria-hidden="true"
-            />
-          )}
-          <canvas
-            ref={overlay}
-            width={CANVAS_WIDTH}
-            height={CANVAS_HEIGHT}
-            className="terminal-input-overlay"
+            className="ghost"
             aria-hidden="true"
           />
-          {selection && highlight(selection)}
-          <div ref={box} className="smart-mouse-box" />
-        </div>
+        )}
+        <canvas
+          ref={overlay}
+          width={CANVAS_WIDTH}
+          height={CANVAS_HEIGHT}
+          className="terminal-input-overlay"
+          aria-hidden="true"
+        />
+        {selection && highlight(selection)}
+        <div ref={box} className="smart-mouse-box" />
       </div>
-    </>
+    </div>
   )
 }
