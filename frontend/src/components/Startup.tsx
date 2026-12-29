@@ -1,103 +1,152 @@
+import { useEffect, useEffectEvent, useState } from 'react'
+import THEMES from '../themes'
+import StartupIcons from './StartupIcons'
 import './startup.css'
 
 interface StartupProps {
   address: string
   online: boolean
   about: boolean
-  onClose: () => void
+  onClose: (manual: boolean) => void
 }
 
-function Sketches({ about }: { about: boolean }) {
+// DOSBox measurements, in 55 ms BIOS timer ticks from the text-mode logo.
+const TICK_MS = 55
+const OFFICE = 10
+const DESKTOP = 12
+const LAPTOP = 26
+const DIAL = 43
+const RESPONSE = 73
+const TITLE = 80
+const ICON_STEP = 7
+const END = TITLE + 6 * ICON_STEP
+
+function useStartupTick(about: boolean, onClose: StartupProps['onClose']) {
+  const [reduced] = useState(
+    () =>
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+  )
+  const start = reduced ? TITLE + ICON_STEP : about ? TITLE : 0
+  const [tick, setTick] = useState(start)
+  const finish = useEffectEvent(() => onClose(false))
+
+  useEffect(() => {
+    if (reduced) {
+      if (about) return
+      const timer = setTimeout(() => finish(), 2000)
+      return () => clearTimeout(timer)
+    }
+    // Count elapsed ticks, so late paints and changes in connection status
+    // cannot restart the sequence or accumulate drift between icon steps.
+    const origin = performance.now()
+    let timer: ReturnType<typeof setTimeout>
+    function advance() {
+      const elapsed = performance.now() - origin
+      const current = start + Math.floor(elapsed / TICK_MS)
+      if (!about && current >= END) return finish()
+      const next =
+        current < TITLE
+          ? current + 1
+          : current + ICON_STEP - ((current - TITLE) % ICON_STEP)
+      setTick(current)
+      timer = setTimeout(advance, (next - start) * TICK_MS - elapsed)
+    }
+    advance()
+    return () => clearTimeout(timer)
+  }, [about, reduced, start])
+  return tick
+}
+
+function TextMode() {
   return (
-    <g transform={about ? 'translate(244 44)' : 'translate(204 36)'}>
-      {/* The caller */}
-      <g transform="translate(37 18)">
-        <path d="M7 0h8l3 2 2 5v5l-4 8H7l2-7H1v-3l1-1-2-2 6-4-2-1z" />
+    <svg
+      className="iyagi-loading"
+      viewBox="0 0 640 400"
+      preserveAspectRatio="xMinYMin meet"
+      fontSize="16"
+      fill="#aaa"
+      aria-hidden="true"
+    >
+      <defs>
+        {/* In text mode Iyagi spells its name with CP437 line graphics. */}
         <path
-          fill="#fff"
-          d="M8 3h4l3 4 2 1v3h-2v4l-2 5H7l3-5v-3H2v-2l2-1-3-2 4-2h2z"
+          id="iyagi-theta"
+          fillRule="evenodd"
+          d="M2 3h3v1h1v1h1v5H6v1H5v1H2v-1H1v-1H0V5h1V4h1zM3 4h1v1h1v2H2V5h1zM2 8h3v2H4v1H3v-1H2z"
         />
-        <path d="M5 5h2v3H5V6H4V5zm3-1h2v3H9V5H8zM16 8h1v2h-1zM3 8h2v1H3z" />
-        <path fill="#fff" d="M3 13h1v1H3zm2 0h1v1H5zm2 0h1v1H7z" />
-        <path fill="#a00" d="M8 15h1v2H6v-1h2z" />
-      </g>
-      {/* Letter and pencil */}
-      <g transform={about ? 'translate(64 2)' : 'translate(16 2)'}>
-        <path d="M1 1h16v16l-4 4H1z" />
-        <path fill="#fff" d="M0 0h16v16l-4 4H0z" />
-        <path
-          fill="#555"
-          d="M12 16h4l-4 4zM2 2h2v1H2zm3 0h1v1H5zM2 17h5v1H2z"
-        />
-        <path d="M2 4h1v1H2zm2 0h4v1H4zM2 6h5v1H2zm7 0h3v1H9zM4 8h1v1H4zm2 0h4v1H6zM2 10h3v1H2z" />
-        <path fill="#a50" d="M2 12h2v1H2zm3 0h3v1H5zM2 14h1v1H2zm2 0h4v1H4z" />
-        <path fill="#55f" d="M10 15l6-6 1 1-6 6z" />
-        <path fill="#a00" d="M16 8h2v2h-2z" />
-        <path fill="#f55" d="M9 16l3-4 1 1-4 4z" />
-      </g>
-      {/* Telephone */}
-      <g transform={about ? 'translate(80 33)' : 'translate(64 5)'}>
-        <path d="M3 2h9l3 2v3h-5V5H6v2H1V4zM3 8h10v5h2v3H1v-3h2z" />
-        <path fill="#555" d="M0 3l5-3h5l4 3v4h-4V4H5v3H0zM1 9l3-2h7l3 2v6H1z" />
-        <path
-          fill="#a00"
-          d="M1 3l4-2h5l4 2v3h-4V4H5v2H1zM2 9h1V7h9v2h1v4h1v2H1v-2h1z"
-        />
-        <path fill="#a50" d="M1 3h12v3h-2V4H5v2H1zM4 8h6v5h2v1H2v-1h1z" />
-        <path
-          fill="#f55"
-          d="M2 2h9l2 2h-2l-1-1H3L2 6H1V3zM2 9l2-1h2l-2 2v3H2zM5 10h4v3H5z"
-        />
-        <path d="M5 12h4v-2h1v3H5z" />
-      </g>
-      {/* Equalizer */}
-      <g transform={about ? 'translate(17 6)' : 'translate(1 34)'}>
-        <path fill="#fff" d="M0 0h15v16H0z" />
-        <path fill="#555" d="M1 1h14v15H1z" />
-        <path d="M1 1h13v14H1z" />
-        <path
-          fill="#555"
-          d="M3 5h1v9H3zm2 0h1v9H5zm2 0h1v9H7zm2 0h1v9H9zm2 0h1v9h-1z"
-        />
-        <path fill="#f55" d="M2 8h1v3H2zm4 0h1v3H6zm2-1h1v4H8zm2 1h1v3h-1z" />
-        <path
-          fill="#ff5"
-          d="M2 10h1v2H2zm2 1h1v1H4zm2-1h1v2H6zm2 0h1v2H8zm2 0h1v2h-1zm2 0h1v2h-1z"
-        />
-        <path
-          fill="#5ff"
-          d="M2 12h1v2H2zm2 0h1v2H4zm2 0h1v2H6zm2 0h1v2H8zm2 0h1v2h-1zm2 0h1v2h-1z"
-        />
-      </g>
-      {/* Disk and arrow */}
-      <g transform={about ? 'translate(41 41)' : 'translate(81 29)'}>
-        <path fill="#5f5" d="M6 0l2 2H7v3H6V2H5z" />
-        <path d="M0 6h13v15H0z" />
-        <path fill="#fff" d="M1 7h6v3H1z" />
-        <path fill="#a00" d="M2 8h1v1H2zm2 0h1v1H4z" />
-        <path fill="#aaa" d="M5 11h3v1h1v3H8v1H7v4H6v-4H5v-1H4v-3h1z" />
-      </g>
-      {/* Help */}
-      <g transform={about ? 'translate(0 29)' : 'translate(40 41)'}>
-        <path
-          fill="#555"
-          d="M4 5l2-4h5l3 4-5 5V8l3-3-2-2H7L6 5zM8 11h2v2H8zM0 13h16v8H0z"
-        />
-        <path
-          fill="#ff5"
-          d="M3 4l3-4h4l3 3v3L8 9V7l3-2V3L9 2H7L5 4zM7 10h2v2H7z"
-        />
-        <path fill="#fff" d="M0 13h15v7H0z" />
-        <path fill="#aaa" d="M1 14h14v6H1z" />
-        <path fill="#555" d="M3 17h10v1H3z" />
-        <path fill="#fff" d="M3 18h10v1H3z" />
-        <path fill="#ff5" d="M2 15h2v1H2z" />
-      </g>
-    </g>
+        <g id="iyagi-wordmark">
+          <use href="#iyagi-theta" />
+          <use href="#iyagi-theta" x="24" />
+          <path d="M11 0h2v16h-2zM35 0h2v5h3v1h-3v1h3v1h-3v8h-2zM48 6h7v5h-2V7h-5zM59 0h2v16h-2z" />
+        </g>
+        <g id="iyagi-loading-lines">
+          <text y="30">C:&#92;IYAGI&gt;i.exe</text>
+          <rect x="8" y="48" width="624" height="16" fill="#00a" />
+          <g fill="white">
+            <text x="88" y="62">
+              [
+            </text>
+            <use href="#iyagi-wordmark" x="104" y="48" />
+            <text x="176" y="62">
+              {'] 5,3  (c) 4325, Kheun Sa Ram ( Great Human )'}
+            </text>
+          </g>
+          <text x="128" y="78">
+            Expanded Memory Check : 15168K bytes free..
+          </text>
+          <text x="160" y="94">
+            Reading &lt;
+          </text>
+          <use href="#iyagi-wordmark" x="240" y="80" />
+          <text x="312" y="94">
+            &gt; Font file . . .
+          </text>
+        </g>
+      </defs>
+      <svg width="320" height="400">
+        <use href="#iyagi-loading-lines" />
+      </svg>
+      <svg x="320" width="320" height="400" viewBox="320 0 320 400">
+        <use href="#iyagi-loading-lines" />
+      </svg>
+    </svg>
   )
 }
 
-function TitleCard({ about }: { about: boolean }) {
+function Monitors({ tick }: { tick: number }) {
+  const color = (start: number) => THEMES.VGA[Math.min(tick - start + 1, 14)]
+  return (
+    <svg
+      className="iyagi-office"
+      viewBox="0 0 640 348"
+      fontSize="16"
+      aria-hidden="true"
+    >
+      {tick >= DESKTOP && (
+        <text x="72" y="206" fill={color(DESKTOP)}>
+          이야기 5,3
+        </text>
+      )}
+      {tick >= DESKTOP + 13 && (
+        <text x="72" y="222" fill="#f55">
+          connected!
+        </text>
+      )}
+      {tick >= LAPTOP && (
+        <text x="296" y="235" fill={color(LAPTOP)}>
+          이야기
+        </text>
+      )}
+      {tick >= LAPTOP + 13 && (
+        <text x="288" y="251" fill="#f55">
+          동시작업
+        </text>
+      )}
+    </svg>
+  )
+}
+
+function TitleCard({ about, step }: { about: boolean; step: number }) {
   const width = about ? 360 : 320
   const height = about ? 176 : 168
   return (
@@ -170,7 +219,7 @@ function TitleCard({ about }: { about: boolean }) {
           <path fill="#555" d="M48 144h224v1H48zM46 147h228v1H46z" />
         </>
       )}
-      <Sketches about={about} />
+      <StartupIcons about={about} step={step} />
     </svg>
   )
 }
@@ -181,45 +230,39 @@ export default function Startup({
   about,
   onClose
 }: StartupProps) {
+  const tick = useStartupTick(about, onClose)
   return (
     <button
       type="button"
       className="iyagi-startup"
       aria-label={about ? '이야기 소개 닫기' : '이야기 시작 화면 닫기'}
-      onClick={onClose}
+      onClick={() => onClose(true)}
     >
       {!about && (
         <span className="iyagi-boot">
-          <svg
-            className="iyagi-office"
-            viewBox="0 0 640 348"
-            fontSize="16"
-            aria-hidden="true"
-          >
-            <g className="iyagi-desktop">
-              <text x="72" y="206" fill="#ff5">
-                이야기 5,3
-              </text>
-              <text x="72" y="222" fill="#f55">
-                connected!
-              </text>
-            </g>
-            <g className="iyagi-laptop">
-              <text x="296" y="235" fill="#ff5">
-                이야기
-              </text>
-              <text x="288" y="251" fill="#f55">
-                동시작업
-              </text>
-            </g>
-          </svg>
-          <span className="iyagi-dial">
-            <span>ATDT{address}</span>
-            <span>{online ? 'CONNECT' : '전화 거는 중...'}</span>
-          </span>
+          {tick < OFFICE && <TextMode />}
+          {tick >= OFFICE && <Monitors tick={tick} />}
+          {tick >= DIAL && tick < TITLE && (
+            <span className="iyagi-dial">
+              <span>{('ATDT' + address).slice(0, tick - DIAL + 1)}</span>
+              {tick >= RESPONSE && (
+                <span>
+                  {(online ? 'CONNECT' : '전화 거는 중...').slice(
+                    0,
+                    tick - RESPONSE + 1
+                  )}
+                </span>
+              )}
+            </span>
+          )}
         </span>
       )}
-      <TitleCard about={about} />
+      {tick >= TITLE && (
+        <TitleCard
+          about={about}
+          step={Math.floor((tick - TITLE) / ICON_STEP)}
+        />
+      )}
     </button>
   )
 }

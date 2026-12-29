@@ -176,11 +176,8 @@ function App() {
       }
       setIntro(null)
     }
-    const timer =
-      intro === 'boot' ? setTimeout(() => setIntro(null), 2000) : undefined
     window.addEventListener('keydown', dismiss, true)
     return () => {
-      clearTimeout(timer)
       window.removeEventListener('keydown', dismiss, true)
     }
   }, [intro, modalOpen, focus, online])
@@ -644,12 +641,13 @@ function App() {
           />
           {intro && !modalOpen && (
             <Startup
+              key={intro}
               address={address}
               online={online}
               about={intro === 'about'}
-              onClose={() => {
+              onClose={(manual) => {
                 setIntro(null)
-                focus()
+                if (manual) focus()
               }}
             />
           )}

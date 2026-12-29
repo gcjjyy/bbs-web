@@ -56,38 +56,35 @@ button.iyagi-startup {
   top: 16.25cqw;
   width: 56.25%;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .iyagi-desktop {
-    --first-color: #aaa;
-  }
-  .iyagi-laptop {
-    --first-color: #0aa;
-    --start-at: 80ms;
-  }
-  .iyagi-office text:first-child {
-    animation: iyagi-monitor 80ms var(--start-at, 0ms) step-end backwards;
-  }
-  .iyagi-office text:last-child {
-    animation: iyagi-show 80ms var(--start-at, 0ms) step-end backwards;
-  }
-  .iyagi-dial {
-    animation: iyagi-show 160ms step-end;
-  }
-  .iyagi-title-card {
-    animation: iyagi-show 200ms step-end;
+
+/* In text mode the two halves of the DOS screen move off in 8px columns. */
+.console-shell:has(.iyagi-loading) {
+  background: #000;
+}
+.communication-screen:has(.iyagi-loading) + .connection-bar {
+  visibility: hidden;
+}
+.iyagi-loading {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  animation: iyagi-clear 330ms step-end forwards;
+}
+.iyagi-loading > svg {
+  overflow: hidden;
+  animation: iyagi-split 165ms 165ms steps(40, end) forwards;
+}
+.iyagi-loading > svg:last-child {
+  --direction: 1;
+}
+@keyframes iyagi-split {
+  to {
+    transform: translateX(calc(var(--direction, -1) * 320px));
   }
 }
-@keyframes iyagi-monitor {
-  from {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-    fill: var(--first-color);
-  }
-}
-@keyframes iyagi-show {
-  from {
-    opacity: 0;
+@keyframes iyagi-clear {
+  to {
+    visibility: hidden;
   }
 }
