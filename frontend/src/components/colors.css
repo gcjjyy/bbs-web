@@ -73,30 +73,39 @@
 .dos-dialog.color-picker .color-close {
   display: none;
 }
-@media (max-width: 639px), (pointer: coarse) {
+@media (max-width: 639px), (max-height: 479px), (pointer: coarse) {
   .dos-dialog.color-picker .modal-dialog {
-    margin: 1em auto;
-    width: 18em;
+    margin: 8px auto;
+    width: min(20em, 100% - 16px);
   }
-  .dos-dialog.color-picker .color-which,
-  .dos-dialog.color-picker .color-preview {
-    left: 0.5em;
+  .dos-dialog.color-picker .modal-content > div {
+    display: grid;
+    grid-template-columns: 1fr 5em;
+    gap: 0.5em;
   }
-  .color-list {
-    top: 0;
-    right: 0.5em;
-    left: auto;
+  .dos-dialog.color-picker .modal-content section {
+    position: relative;
+    inset: auto;
+    width: auto;
+    height: auto;
+  }
+  .color-which {
+    grid-row: span 2;
+  }
+  .dos-dialog.color-picker .color-which button {
+    color: #fff;
   }
   .dos-dialog.color-picker .color-close {
     display: block;
-    position: absolute;
-    top: 16em;
-    left: 0.5em;
+    grid-area: 2 / 2;
   }
-  .dos-dialog.color-picker section button {
-    height: 2em;
+  .color-list {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
   }
   .dos-dialog.color-picker .color-preview {
-    height: 3em;
+    display: grid;
+    align-items: center;
   }
 }

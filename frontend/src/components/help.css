@@ -214,29 +214,37 @@
   outline: none;
 }
 
-@media (max-width: 639px), (max-height: 460px) {
+@media (max-width: 639px), (max-height: 479px), (pointer: coarse) {
   .dos-dialog:has(.help-sheet) .modal-dialog {
     top: 0;
     left: 0;
     margin: 8px auto;
     min-height: calc(100% - 16px);
   }
-}
-@media (pointer: coarse), (max-width: 500px) {
   .help-cover {
-    height: min(100dvh - 2em, 34em);
-    grid-template-rows: minmax(0, 1fr) 4.75em;
+    height: clamp(15em, var(--visible-height) - 2.125em, 36em);
+    grid-template-rows: minmax(0, 1fr) auto;
     padding: 0.25em;
     gap: 0.25em;
   }
   .help-body {
-    line-height: 1.25;
+    line-height: 1.5;
+    color: var(--silver);
+    scrollbar-width: thin;
+  }
+  .dos-dialog .help-body button.help-topic {
+    min-height: var(--tap);
+    color: #6ff;
+  }
+  .help-body h3 {
+    margin-block: 0.375em;
   }
   .help-sheet {
     margin: 0;
   }
   .help-bar {
-    grid-template-columns: 1fr 5fr;
+    grid-template-columns: var(--tap) 1fr;
+    grid-template-rows: var(--tap) auto;
     gap: 0.25em;
   }
   .help-arrows {
@@ -247,14 +255,22 @@
     height: 50%;
     width: 100%;
   }
+  .dos-dialog :is(.help-info, .help-tools) button {
+    min-height: var(--tap);
+  }
+  .dos-dialog .help-info button {
+    padding-inline: 0.375em;
+    background: #750000;
+  }
+  .help-tools {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  .dos-dialog .help-tools button {
+    color: #fff;
+    background: var(--navy);
+  }
 }
 @container (width < 26em) {
-  .help-cover {
-    grid-template-rows: minmax(0, 1fr) 7.25em;
-  }
-  .help-bar {
-    grid-template-rows: 2.25em 1fr;
-  }
   .help-body h3,
   .help-modifiers {
     margin-left: 0.5em;

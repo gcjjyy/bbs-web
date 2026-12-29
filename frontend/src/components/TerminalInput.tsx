@@ -35,7 +35,8 @@ export default function TerminalInput({
   return (
     <textarea
       readOnly={disabled}
-
+      inputMode="text"
+      enterKeyHint="enter"
       ref={commandRef}
       className="terminal-ime-input"
       aria-label="터미널 입력"

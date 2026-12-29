@@ -208,24 +208,44 @@
   font: inherit;
   white-space: nowrap;
 }
-@media (pointer: coarse), (max-width: 639px), (max-height: 460px) {
+@media (pointer: coarse), (max-width: 639px), (max-height: 479px) {
   .dos-dialog:has(.iyagi-tool, .iyagi-yard) .modal-dialog {
     margin: 0 auto;
     top: 0;
     left: 0;
-    min-height: var(--visible-height, 100dvh);
+    min-height: 100%;
   }
   .dos-dialog:has(.iyagi-yard) .modal-dialog {
     align-items: flex-end;
   }
-  .dos-dialog .tool-row input,
+  .iyagi-tool {
+    --paper: var(--silver);
+    --focus: var(--navy);
+    scroll-padding-top: 5em;
+  }
+  .dos-dialog .tool-row:focus-within {
+    color: #fff;
+  }
+  .dos-dialog .tool-row input {
+    height: var(--tap);
+    padding-inline: 0.375em;
+    border-bottom: 1px solid var(--shadow);
+  }
+  .dos-dialog .tool-row input[type='number'],
+  .dos-dialog .yard-bar button:nth-last-child(-n + 3) {
+    flex-basis: var(--tap);
+  }
   .dos-dialog .tool-title button,
   .dos-dialog .iyagi-yard button {
-    min-height: 2em;
+    min-height: var(--tap);
+    min-width: var(--tap);
   }
-  .tool-title {
-    line-height: 2;
-    padding: 0.5em 2em;
+  .iyagi-tool .tool-title {
+    line-height: 1.25;
+    padding: 0.75em var(--tap);
+    word-break: keep-all;
+    background: var(--navy);
+    color: #fff;
   }
   .tool-title span {
     display: block;
@@ -235,18 +255,35 @@
   .yard-symbols {
     flex-wrap: wrap;
   }
+  .yard-bar {
+    background: var(--navy);
+  }
   .dos-dialog .yard-bar button:first-child {
     margin-right: 0;
   }
   .dos-dialog .yard-bar button {
+    flex-basis: auto;
     padding: 0.25em;
   }
-  .dos-dialog .yard-symbols button {
-    min-width: 2em;
+  .yard-symbols,
+  .iyagi-yard label {
+    position: static;
   }
   .iyagi-yard textarea {
     line-height: 1.25;
     padding: 0.25em;
+  }
+}
+@media (max-width: 599px) {
+  .yard-bar {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .yard-bar button {
+    grid-column: span 3;
+  }
+  .yard-bar button:nth-last-child(-n + 3) {
+    grid-column: span 2;
   }
 }
 .yard-error {

@@ -11,6 +11,7 @@ import {
   clearPage,
   clearScrollback,
   eraseCells,
+  getScrollOffset,
   isWideCharacter,
   moveViewport,
   publishScreen,
@@ -111,7 +112,8 @@ const applySgr = (parts: string[]): void => {
 
 export const moveCommandInputPosition = (
   terminalRef: RefObject<HTMLCanvasElement | null>,
-  commandRef: RefObject<HTMLTextAreaElement | null>
+  commandRef: RefObject<HTMLTextAreaElement | null>,
+  followCursor = true
 ): void => {
   if (!terminalRef.current) return
 
@@ -124,8 +126,30 @@ export const moveCommandInputPosition = (
   const scaledCursorY =
     terminalState.cursor.y * FONT_HEIGHT * terminalState.rateY
 
-  const tmLeft = bcr.left + window.pageXOffset
-  const tmTop = bcr.top + window.pageYOffset
+  let tmLeft = bcr.left + window.pageXOffset
+  let tmTop = bcr.top + window.pageYOffset
+  if (
+    followCursor &&
+    document.activeElement === commandRef.current &&
+    !getScrollOffset()
+  ) {
+    const view = terminalRef.current.closest<HTMLElement>(
+      'main[data-mobile="true"] .viewport'
+    )
+    if (view) {
+      const { scrollLeft, scrollTop, clientWidth, clientHeight } = view
+      const right = scaledCursorX + 2 * FONT_WIDTH * terminalState.rate
+      const bottom = scaledCursorY + FONT_HEIGHT * terminalState.rateY
+      if (scaledCursorX < scrollLeft) view.scrollLeft = scaledCursorX
+      else if (right > scrollLeft + clientWidth)
+        view.scrollLeft = right - clientWidth
+      if (scaledCursorY < scrollTop) view.scrollTop = scaledCursorY
+      else if (bottom > scrollTop + clientHeight)
+        view.scrollTop = bottom - clientHeight
+      tmLeft += scrollLeft - view.scrollLeft
+      tmTop += scrollTop - view.scrollTop
+    }
+  }
   // The scrolled canvas can extend outside its viewport at fixed zoom.
   // Keep the IME anchor from enlarging the document in either direction.
   const cmLeft = Math.max(

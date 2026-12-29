@@ -1,9 +1,11 @@
 import 'bootstrap/dist/css/bootstrap.min.css'
 import './App.css'
+import './components/mobile.css'
 import cookies from 'browser-cookies'
 import copy from 'copy-to-clipboard'
 import {
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -103,9 +105,14 @@ function App() {
   const [keyMedia] = useState(() =>
     window.matchMedia?.('(pointer: coarse), (max-width: 600px)')
   )
+  const [mobile, setMobile] = useState(keyMedia?.matches ?? false)
+  const [keyboard, setKeyboard] = useState(false)
   const [keys, setKeys] = useState(keyMedia?.matches ?? true)
   useEffect(() => {
-    const sync = () => setKeys(keyMedia.matches)
+    const sync = () => {
+      setMobile(keyMedia.matches)
+      setKeys(keyMedia.matches)
+    }
     keyMedia?.addEventListener('change', sync)
     return () => keyMedia?.removeEventListener('change', sync)
   }, [keyMedia])
@@ -117,7 +124,10 @@ function App() {
   })
   const [selection, select] = useState<Selection | null>(null)
   const [ctrl, setCtrl] = useState(false)
-  const [zoom, setZoom] = useState<Zoom>('fit')
+  const [zoom, setZoom] = useState<Zoom>(() => {
+    const value = cookies.get('zoom')
+    return value === 'fit' || value === '2' ? value : '1'
+  })
   const [crt, setCrt] = useState(() => cookies.get('crt') === 'on')
   const [fullscreen, setFullscreen] = useState(false)
   const [display, setDisplay] = useState<ThemeName>(
@@ -130,10 +140,12 @@ function App() {
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const file = useRef<HTMLInputElement>(null)
-  const focus = useCallback(
-    () => input.current?.focus({ preventScroll: true }),
-    []
-  )
+  const focus = useCallback(() => {
+    // A socket callback cannot open the soft keyboard. Focusing a read-only
+    // field now can also prevent the next tap from opening it on iOS.
+    if (!window.matchMedia?.('(pointer: coarse)').matches)
+      input.current?.focus({ preventScroll: true })
+  }, [])
   const showNotification = useCallback(
     (title: string, text: string) => notify({ title, text }),
     []
@@ -202,6 +214,23 @@ function App() {
     setDataInterceptor(transfer.processIncomingData)
     return () => setDataInterceptor(null)
   }, [transfer.processIncomingData])
+
+  const openKeyboard = () => {
+    const field = input.current
+    if (!field || modalOpen || intro === 'about') return
+    if (intro === 'boot') setIntro(null)
+    if (mobile && field.readOnly) return
+    // Android's Back button can hide the keyboard without blurring the input.
+    if (
+      mobile &&
+      !keyboard &&
+      document.activeElement === field &&
+      !tracker.isComposing()
+    )
+      field.blur()
+    field.focus({ preventScroll: true })
+    moveCommandInputPosition(canvas, input)
+  }
 
   const restoreFocus = () => {
     requestAnimationFrame(() => {
@@ -348,7 +377,7 @@ function App() {
     viewport?.addEventListener(
       'scroll',
       () => {
-        moveCommandInputPosition(canvas, input)
+        moveCommandInputPosition(canvas, input, false)
       },
       { signal }
     )
@@ -356,14 +385,21 @@ function App() {
     const visible = window.visualViewport
     const fitKeyboard = () => {
       if (!visible || visible.scale !== 1) return
-      document.documentElement.style.setProperty(
+      root.style.setProperty(
         '--visible-height',
         Math.floor(visible.height) + 'px'
       )
+      root.style.setProperty(
+        '--visible-top',
+        Math.floor(visible.offsetTop) + 'px'
+      )
+      setKeyboard(window.innerHeight - visible.height > 100)
+      measureFrame()
       moveCommandInputPosition(canvas, input)
     }
     fitKeyboard()
     visible?.addEventListener('resize', fitKeyboard, { signal })
+    visible?.addEventListener('scroll', fitKeyboard, { signal })
     window.addEventListener('resize', resize, { signal })
     window.addEventListener('beforeunload', disconnectSocket, { signal })
     document.addEventListener(
@@ -382,7 +418,8 @@ function App() {
       observer?.disconnect()
       for (const prop of ['--ui-unit', '--frame-top', '--frame-left'])
         root.style.removeProperty(prop)
-      document.documentElement.style.removeProperty('--visible-height')
+      root.style.removeProperty('--visible-height')
+      root.style.removeProperty('--visible-top')
       setupTerminalInputOverlay(null)
       disconnectSocket()
       terminalState.ctx2d = null
@@ -438,6 +475,34 @@ function App() {
     )
     setCtrl(false)
   }
+
+  // Soft keyboards can send an edit without a usable keydown. In particular,
+  // deleting from an empty IME bridge produces no subsequent input event.
+  const beforeEdit = useEffectEvent((event: InputEvent) => {
+    const field = input.current
+    if (
+      !field ||
+      field.readOnly ||
+      !event.cancelable ||
+      event.isComposing ||
+      tracker.isComposing()
+    )
+      return
+    if (event.inputType === 'insertLineBreak') {
+      event.preventDefault()
+      sendKey('Enter', '\r')
+    } else if (event.inputType === 'deleteContentBackward' && !field.value) {
+      event.preventDefault()
+      sendKey('Backspace', '\b')
+    }
+  })
+  useEffect(() => {
+    const field = input.current
+    if (!mobile || !field) return
+    field.addEventListener('beforeinput', beforeEdit)
+    return () => field.removeEventListener('beforeinput', beforeEdit)
+  }, [mobile])
+
   const historyKey = (key: string) => {
     switch (key) {
       case 'Escape':
@@ -463,6 +528,7 @@ function App() {
     focus()
     if (history) return historyKey(key)
     if (key === 'Control') {
+      if (!ctrl && mobile) openKeyboard()
       setCtrl((value) => !value)
       return
     }
@@ -537,11 +603,20 @@ function App() {
       data-zoom={zoom}
       data-auto-hide={autoHide}
       data-keys={keys}
+      data-mobile={mobile}
     >
-      <section className="console-shell" aria-label="터미널">
+      <section
+        className="console-shell"
+        aria-label="터미널"
+        onClick={(event) => {
+          if (mobile && event.target === event.currentTarget) openKeyboard()
+        }}
+      >
         <div className="communication-screen">
           <Navigation
             blocked={modalOpen || intro === 'about'}
+            mobile={mobile}
+            onMenuOpen={() => setIntro(null)}
             focus={focus}
             keys={keys}
             autoHide={autoHide}
@@ -616,6 +691,7 @@ function App() {
               focus()
             }}
             onZoom={(value) => {
+              cookies.set('zoom', value, { expires: 365 })
               setZoom(value)
               focus()
             }}
@@ -628,30 +704,44 @@ function App() {
             onCopyToClipboard={copyScreen}
             onHostChange={() => setHostDialog(true)}
           />
-          <ScreenSurface
-            canvas={canvas}
-            overlay={overlay}
-            ghost={ghost}
-            box={box}
-            selection={selection}
-            select={select}
-            focus={focus}
-            crt={crt}
-            scroll={scroll}
-          />
-          {intro && !modalOpen && (
-            <Startup
-              key={intro}
+          <div className="screen-frame">
+            <ScreenSurface
+              canvas={canvas}
+              overlay={overlay}
+              ghost={ghost}
+              box={box}
+              selection={selection}
+              select={select}
+              focus={openKeyboard}
               crt={crt}
-              about={intro === 'about'}
-              onClose={(manual) => {
-                setIntro(null)
-                if (manual) focus()
-              }}
+              scroll={scroll}
             />
-          )}
+            {intro && !modalOpen && (
+              <Startup
+                key={intro}
+                crt={crt}
+                about={intro === 'about'}
+                onClose={(manual) => {
+                  if (manual && intro === 'boot') return openKeyboard()
+                  setIntro(null)
+                  if (manual) focus()
+                }}
+              />
+            )}
+          </div>
         </div>
         <ConnectionBar
+          mobile={mobile}
+          keyboard={keyboard}
+          onKeyboard={() => {
+            if (keyboard && document.activeElement === input.current)
+              input.current?.blur()
+            else openKeyboard()
+          }}
+          onHistory={() => {
+            setIntro(null)
+            setHistory(true)
+          }}
           state={connection}
           history={history}
           startup={intro === 'boot'}

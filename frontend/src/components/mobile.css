@@ -1,0 +1,439 @@
+/* Leave the VGA grid intact. The controls around it use touch-sized cells. */
+@media (pointer: coarse), (max-width: 600px) {
+  #root {
+    position: fixed;
+    inset: var(--visible-top, 0px) 0 auto;
+    height: var(--visible-height);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: #101825;
+  }
+  main[data-mobile='true'] {
+    container: device / size;
+    width: min(100%, 1280px);
+    height: 100%;
+    min-height: 0;
+    --panel: #1d293b;
+    --text: #e6efff;
+    --muted: #b5c5db;
+    --aqua: #65ecdd;
+    --rule: #3b4b61;
+  }
+  main .console-shell {
+    container-type: size;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background:
+      linear-gradient(#0a111e, transparent 16%, transparent 84%, #0a111e),
+      #131f30;
+    color: var(--text);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .terminal-ime-input {
+    position: fixed;
+  }
+  .communication-screen {
+    display: contents;
+  }
+  .console-shell button {
+    touch-action: manipulation;
+  }
+  .console-shell button:focus-visible {
+    outline: 2px solid var(--aqua);
+    outline-offset: -2px;
+  }
+  :is(.mobile-heading, .mobile-actions, .mobile-status) :is(button, span) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    gap: 8px;
+  }
+  :is(.mobile-heading, .mobile-actions, .mobile-status) button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  :is(.mobile-heading, .mobile-actions, .mobile-status) svg {
+    width: 22px;
+    height: 22px;
+    flex-shrink: 0;
+    stroke: currentColor;
+    stroke-width: 2;
+    fill: none;
+  }
+  .console-shell .iyagi-menu {
+    flex: none;
+    display: block;
+    width: 100%;
+    height: auto;
+    color: var(--text);
+    background: var(--panel);
+    font-size: 16px;
+    border-bottom: 1px solid var(--rule);
+    box-shadow: none;
+    clip-path: none;
+    opacity: 1;
+    position: relative;
+    z-index: 21;
+  }
+  .mobile-heading {
+    display: flex;
+    align-items: center;
+    padding: clamp(2px, 1.2cqh, 12px) 10px;
+    gap: 4px;
+  }
+  .mobile-heading .brand {
+    padding-left: 4px;
+    margin-right: auto;
+    font-size: 22px;
+    gap: 12px;
+  }
+  .brand b {
+    color: var(--aqua);
+    font-weight: normal;
+  }
+  .mobile-heading .scale {
+    padding-inline: 8px;
+    gap: 6px;
+  }
+  .iyagi-menu:not(.menu-open) .nameplate {
+    display: none;
+  }
+  .menu-panel .nameplate {
+    color: var(--aqua);
+    margin: 0;
+    background: #303f55;
+  }
+  .menu-open .menu-panel {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: 44px 44px minmax(0, auto);
+    width: min(100%, 440px);
+    max-height: calc(100cqh - 100% - 4px);
+    overflow: auto;
+    background: var(--panel);
+    border: 1px solid var(--rule);
+    box-shadow: 0 10px 24px #0008;
+  }
+  .menu-group {
+    display: contents;
+  }
+  .menu-panel .menu-name {
+    padding: 0;
+    gap: 0;
+    border: 0;
+    box-shadow: none;
+    background: #303f55;
+  }
+  .menu-panel .menu-name[aria-expanded='true'] {
+    background: var(--aqua);
+    color: #102031;
+    box-shadow: none;
+  }
+  .menu-panel .iyagi-list {
+    position: static;
+    grid-area: 3 / 1 / 4 / -1;
+    width: 100%;
+    padding: 4px 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    max-height: none;
+    overscroll-behavior: contain;
+  }
+  .iyagi-list button {
+    min-height: 46px;
+    padding: 0 16px;
+  }
+  .iyagi-list .chosen {
+    color: var(--aqua);
+    background: #101825;
+  }
+  .iyagi-list kbd {
+    color: var(--muted);
+  }
+  .menu-divide {
+    border-color: var(--rule);
+    box-shadow: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* The display and connection strip share a bezel. At 1× a narrow
+     phone still shows all 80 columns. At 2× the user can pan both axes. */
+  .screen-frame {
+    position: relative;
+    flex: 0 1 auto;
+    width: 100%;
+    min-height: 0;
+    margin: auto auto 0;
+    aspect-ratio: 640 / var(--raster-height);
+    container-type: size;
+    background: #000;
+    box-shadow:
+      0 -1px var(--rule),
+      0 -4px #080e19;
+  }
+  main[data-zoom='1'] :is(.screen-frame, .mobile-status) {
+    max-width: 640px;
+  }
+  .screen-frame:has(.iyagi-boot) .viewport {
+    visibility: hidden;
+  }
+  .screen-frame .viewport {
+    height: 100%;
+    max-height: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: safe center;
+    scrollbar-width: none;
+  }
+  .screen-frame .terminal-canvas-stack,
+  .screen-frame button.iyagi-startup {
+    width: min(100cqw, 100cqh * 640 / var(--raster-height));
+    height: auto;
+    aspect-ratio: 640 / var(--raster-height);
+    margin: auto;
+  }
+  main[data-zoom='2'] .screen-frame:not(:has(.iyagi-startup)) {
+    aspect-ratio: 640 / calc(2 * var(--raster-height));
+  }
+  main[data-zoom='2'] .terminal-canvas-stack {
+    width: min(200cqw, 1280px);
+    margin: 0;
+  }
+  .mobile-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    width: 100%;
+    margin: 0 auto auto;
+    padding-inline: 14px;
+    gap: 10px;
+    font-size: 16px;
+    color: var(--muted);
+    background: var(--panel);
+    border-bottom: 1px solid var(--rule);
+  }
+  .mobile-status button:first-child {
+    min-width: 0;
+    color: var(--text);
+  }
+  .mobile-status button span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mobile-status [role='status'] {
+    flex-shrink: 0;
+  }
+  .mobile-status svg {
+    width: 16px;
+    color: var(--muted);
+  }
+  .mobile-status i {
+    width: 8px;
+    height: 8px;
+    flex-shrink: 0;
+    background: #ff8173;
+  }
+  .mobile-status .online {
+    background: #75f3ac;
+    box-shadow: 0 0 8px #75f3ac66;
+  }
+  .mobile-status .connecting {
+    background: var(--yellow);
+  }
+
+  .mobile-actions,
+  .console-shell .key-bar {
+    display: grid;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--panel);
+    font-size: 16px;
+    flex: none;
+    height: auto;
+  }
+  .mobile-actions {
+    border-top: 1px solid var(--rule);
+    grid-template-columns: 1fr 1fr 1.2fr;
+  }
+  .mobile-actions button {
+    background: #2c3a50;
+    border: 1px solid #465770;
+    border-radius: 6px;
+    min-height: clamp(44px, 6cqh, 56px);
+  }
+  .mobile-actions .keyboard {
+    background: var(--aqua);
+    border-color: var(--aqua);
+    color: #102336;
+  }
+  .mobile-actions button:disabled {
+    opacity: 0.45;
+  }
+  :is(.mobile-heading, .mobile-actions, .mobile-status) button:active {
+    background: #080e19;
+    color: var(--aqua);
+  }
+  .console-shell .key-bar {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-rows: clamp(44px, 6.5cqh, 60px);
+    padding-top: 2px;
+    padding-bottom: 14px;
+    gap: 10px 8px;
+    color: #111e31;
+    font-size: 20px;
+  }
+  .key-bar button {
+    border: 1px solid #e8edf5;
+    border-radius: 6px;
+    background: #c9d4e4;
+    box-shadow:
+      inset 0 -3px #98a8bf,
+      0 2px #060a13;
+  }
+  .key-bar [aria-label='Escape'] {
+    background: #ffab8b;
+    border-color: #ffc8b4;
+    box-shadow:
+      inset 0 -3px #c37863,
+      0 2px #060a13;
+  }
+  .key-bar [aria-label^='Arrow'],
+  .key-bar [aria-label='Enter'] {
+    font-size: 24px;
+    background: #e8effa;
+  }
+  .key-bar button:is(:active, [aria-pressed='true']) {
+    background: #0e1726;
+    color: var(--aqua);
+    border-color: var(--aqua);
+    transform: translateY(2px);
+    box-shadow: none;
+  }
+
+  /* Make room for the system keyboard without reducing the font size. */
+  @container device (width < 560px) and (height < 550px) {
+    .mobile-heading {
+      padding-block: 1px;
+    }
+    .mobile-heading .brand span b,
+    .mobile-status,
+    .mobile-actions button:not(.keyboard, .back-live),
+    .mobile-actions:has(.back-live) .keyboard {
+      display: none;
+    }
+    .mobile-actions {
+      position: absolute;
+      top: 1px;
+      right: 132px;
+      z-index: 22;
+      display: block;
+      padding: 0;
+      border: 0;
+    }
+    .mobile-actions button {
+      min-height: 44px;
+      background: none;
+      border: 0;
+      color: var(--aqua);
+    }
+    .mobile-actions button span {
+      display: none;
+    }
+    .screen-frame {
+      margin-block: auto;
+    }
+    main[data-zoom='1'] .screen-frame .terminal-canvas-stack {
+      width: 100%;
+    }
+    .console-shell .key-bar {
+      padding: 5px;
+      gap: 4px;
+    }
+  }
+  @container device (width < 350px) and (height < 550px) {
+    .mobile-heading .brand span {
+      display: none;
+    }
+  }
+
+  /* In landscape the screen gets the full height and the keys sit at the side. */
+  @container device (width >= 560px) and (height < 550px) {
+    main[data-mobile='true'] .console-shell {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(260px, 32%, 340px);
+      grid-template-rows: auto auto 1fr auto;
+    }
+    .communication-screen .screen-frame {
+      grid-area: 1 / 1 / -1 / 2;
+      height: 100%;
+      aspect-ratio: auto;
+    }
+    .console-shell .iyagi-menu {
+      grid-area: 1 / 2;
+    }
+    .mobile-heading {
+      padding: 2px 4px;
+    }
+    .mobile-heading .brand {
+      font-size: 18px;
+      gap: 6px;
+    }
+    .mobile-heading .brand span b,
+    .mobile-actions button span,
+    .mobile-status [role='status'] {
+      display: none;
+    }
+    .menu-open .menu-panel {
+      width: min(420px, 100cqw);
+    }
+    .mobile-status {
+      grid-area: 2 / 2;
+    }
+    .console-shell .key-bar,
+    .mobile-actions {
+      padding: 6px;
+      gap: 6px;
+    }
+    .mobile-actions {
+      grid-area: 3 / 2;
+      align-content: end;
+      background: transparent;
+      border-top: none;
+    }
+    .console-shell .key-bar {
+      grid-area: 4 / 2;
+      font-size: 16px;
+      grid-auto-rows: clamp(44px, 15cqh, 60px);
+    }
+  }
+  @container device (height < 270px) {
+    .mobile-status {
+      display: none;
+    }
+    .menu-open .menu-panel {
+      grid-template-rows: 44px 44px auto;
+    }
+    .menu-panel .iyagi-list {
+      overflow: visible;
+    }
+  }
+  @container device (height < 220px) {
+    .console-shell .key-bar {
+      display: flex;
+      overflow-x: auto;
+    }
+    .key-bar button {
+      flex: 0 0 46px;
+      height: 44px;
+    }
+  }
+}

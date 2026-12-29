@@ -65,9 +65,8 @@ export default function ScreenSurface({
   focus,
   crt
 }: ScreenProps) {
-  const drag = useRef<{ point: CellPoint; y: number; moved: boolean } | null>(
-    null
-  )
+  const drag = useRef<{ point: CellPoint; x: number; y: number } | null>(null)
+  const moved = useRef(false)
   useEffect(() => {
     const el = canvas.current
     if (!el) return
@@ -98,10 +97,11 @@ export default function ScreenSurface({
     e.currentTarget.setPointerCapture(e.pointerId)
     hideSmartMouse(box)
     select(null)
+    moved.current = false
     drag.current = {
       point: getCellAtPoint(e.currentTarget, e.clientX, e.clientY),
-      y: e.clientY,
-      moved: false
+      x: e.clientX,
+      y: e.clientY
     }
   }
   function move(e: PointerEvent<HTMLCanvasElement>) {
@@ -113,11 +113,11 @@ export default function ScreenSurface({
       return
     }
     if (e.pointerType === 'touch') {
-      if (e.currentTarget.closest('.pan-vertical')) return
       const delta = e.clientY - active.y
+      if (Math.hypot(e.clientX - active.x, delta) > 8) moved.current = true
+      if (e.currentTarget.closest('.pan-vertical')) return
       const lines = Math.trunc(delta / 12)
       if (lines) {
-        active.moved = true
         active.y += lines * 12
         scroll(lines)
       }
@@ -125,17 +125,14 @@ export default function ScreenSurface({
     }
     const point = getCellAtPoint(e.currentTarget, e.clientX, e.clientY)
     if (point.x !== active.point.x || point.y !== active.point.y)
-      active.moved = true
-    if (active.moved) select(normalizeSelection(active.point, point))
+      moved.current = true
+    if (moved.current) select(normalizeSelection(active.point, point))
   }
   function up(e: PointerEvent<HTMLCanvasElement>) {
     if (!e.isPrimary || !drag.current) return
-    if (!drag.current.moved) {
-      if (handleMouseMove(e.clientX, e.clientY, canvas, box))
-        handleSmartMouseClick(box, enterCommand)
-      focus()
-    }
-    if (drag.current.moved && e.pointerType !== 'touch') focus()
+    if (!moved.current && handleMouseMove(e.clientX, e.clientY, canvas, box))
+      handleSmartMouseClick(box, enterCommand)
+    if (moved.current && e.pointerType !== 'touch') focus()
     drag.current = null
   }
   return (
@@ -152,6 +149,16 @@ export default function ScreenSurface({
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}
+            onPointerCancel={() => {
+              moved.current = true
+              drag.current = null
+            }}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              // Touch generates a compatibility mousedown after pointerup.
+              // Focus in the trusted click so the browser keeps the keyboard.
+              if (!moved.current) focus()
+            }}
             onLostPointerCapture={() => {
               drag.current = null
             }}

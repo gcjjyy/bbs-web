@@ -66,7 +66,7 @@ main {
 main[data-keys='true'] {
   --keys-height: 44px;
 }
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
   main[data-auto-hide='true'] {
     --menu-space: 0px;
   }
@@ -141,6 +141,9 @@ main[data-zoom='2'] {
   box-shadow:
     0.5em 0.0625em #000,
     0.5em 0.125em var(--shadow);
+}
+.menu-panel {
+  display: contents;
 }
 .menu-group {
   position: relative;
@@ -341,7 +344,7 @@ main[data-zoom='2'] {
   color: #000;
   background: var(--shadow);
 }
-main:has(.connection-bar.history) .terminal-input-overlay {
+main:has(.history) .terminal-input-overlay {
   visibility: hidden;
 }
 .viewport {
@@ -350,7 +353,7 @@ main:has(.connection-bar.history) .terminal-input-overlay {
   scrollbar-width: thin;
   scrollbar-color: var(--shadow) var(--silver);
 }
-main:not([data-zoom='fit']) .viewport {
+main[data-mobile='false']:not([data-zoom='fit']) .viewport {
   max-height: max(120px, var(--room));
 }
 .viewport.pan-vertical .terminal-canvas {
@@ -429,108 +432,6 @@ main:not([data-zoom='fit']) .viewport {
   pointer-events: none;
 }
 
-@media (max-width: 600px), (pointer: coarse) {
-  main {
-    --menu-height: 36px;
-    --status-height: 30px;
-  }
-  .iyagi-menu {
-    width: 100%;
-    box-shadow: none;
-  }
-  .iyagi-list button {
-    min-height: 2.25em;
-  }
-}
-@media (max-width: 600px) {
-  main[data-keys='true'] {
-    --keys-height: 92px;
-  }
-  .key-bar {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    font-size: 16px;
-  }
-}
-/* Keep the terminal rows usable when a phone is turned sideways. */
-@media (orientation: landscape) and (min-width: 480px) and (max-height: 500px) {
-  main[data-keys='true'][data-zoom='fit'] {
-    --side-keys: min(64px, 10vw);
-    --keys-height: 0px;
-  }
-  main[data-zoom='fit'] .key-bar {
-    position: absolute;
-    inset: 0 calc(-1 * var(--side-keys));
-    grid-template-columns: repeat(2, var(--side-keys));
-    grid-template-rows: repeat(5, 1fr);
-    grid-auto-flow: column;
-    justify-content: space-between;
-    height: 100%;
-    padding: 0;
-    gap: 2px;
-    background: transparent;
-    pointer-events: none;
-  }
-  main[data-zoom='fit'] .key-bar button {
-    pointer-events: auto;
-  }
-}
-@container (width < 520px) {
-  .iyagi-menu {
-    grid-template-columns: 0.8fr 1.35fr 1.75fr repeat(4, 1fr);
-    padding-inline: 2px;
-    gap: 2px;
-    font-size: clamp(12px, 3.75cqw, 16px);
-  }
-  .menu-group,
-  .menu-group:nth-child(-n + 2) {
-    margin-left: 0;
-  }
-  .iyagi-menu .nameplate {
-    display: none;
-  }
-  .menu-name img {
-    max-height: 26px;
-  }
-  .menu-group:nth-child(n + 5) .iyagi-list {
-    left: auto;
-    right: 0;
-  }
-  .connection-bar {
-    grid-template-columns: 66fr 32fr 76fr 142fr 80fr;
-    font-size: clamp(11px, 3.45cqw, 16px);
-  }
-  .connection-bar.history {
-    grid-template-columns: 54fr 50fr repeat(4, 34fr) 112fr 62fr;
-    font-size: 3cqw;
-  }
-  .history .extra {
-    display: none;
-  }
-  .connection-bar .charset,
-  .connection-bar > :last-child {
-    display: none;
-  }
-  .connection-bar .lamps {
-    align-items: center;
-    padding: 0 0.125em;
-    gap: 1px;
-  }
-  .lamps i {
-    height: 0.875em;
-    box-shadow: inset 0 0 0 1px var(--silver);
-  }
-}
-@container (width < 360px) {
-  .connection-bar {
-    grid-template-columns: 66fr 76fr 142fr 80fr;
-  }
-  .connection-bar .lamps {
-    display: none;
-  }
-  .connection-bar {
-    font-size: clamp(10px, 3.65cqw, 12px);
-  }
-}
 .console-shell,
 .console-shell button,
 .terminal-canvas,

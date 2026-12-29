@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { vi } from 'vitest'
+import cookies from 'browser-cookies'
+import { setupNetwork } from './terminal/network'
 import App from './App'
 import { getVisibleText, putCharacter } from './terminal/screen'
 import { resetTerminalState, terminalState } from './terminal/state'
@@ -435,4 +437,143 @@ test('F7 and F8 change the two fonts independently', () => {
   fireEvent.keyDown(input, { key: 'F7' })
   fireEvent.keyDown(input, { key: 'F8' })
   expect(sendTerminalInputMock).not.toHaveBeenCalled()
+})
+
+describe('display preferences', () => {
+  afterEach(() => {
+    cookies.erase('zoom')
+    cookies.erase('crt')
+  })
+
+  test('starts at 1× and keeps each explicit scale across reloads', () => {
+    cookies.set('zoom', 'unknown')
+    let view = render(<App />)
+    expect(screen.getByRole('main')).toHaveAttribute('data-zoom', '1')
+    for (const [name, zoom] of [
+      ['2배', '2'],
+      ['화면에 맞춤', 'fit'],
+      ['1배', '1']
+    ]) {
+      fireEvent.click(screen.getByRole('button', { name: '화면 설정' }))
+      fireEvent.click(screen.getByText(name))
+      view.unmount()
+      view = render(<App />)
+      expect(screen.getByRole('main')).toHaveAttribute('data-zoom', zoom)
+    }
+  })
+
+  test('applies saved CRT settings during boot and in the terminal', () => {
+    cookies.set('crt', 'on')
+    const { container } = render(<App />)
+    expect(container.querySelector('.iyagi-boot')).toHaveClass('crt')
+    expect(container.querySelector('.terminal-canvas-stack')).toHaveClass('crt')
+  })
+})
+
+describe('touch input', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('pointer: coarse'),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn()
+    }))
+    vi.mocked(setupNetwork).mockImplementationOnce(
+      (_canvas, _box, _input, focus, _target, handlers) => {
+        handlers?.onState?.({
+          phase: 'online',
+          target: { addr: 'bbs.test', port: 23 },
+          since: Date.now()
+        })
+        focus()
+      }
+    )
+  })
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('waits for a tap and focuses the editable input after mouse compatibility events', () => {
+    render(<App />)
+    const input = screen.getByLabelText('터미널 입력')
+    expect(input).not.toHaveAttribute('readonly')
+    expect(input).not.toHaveFocus()
+    fireEvent.click(screen.getByLabelText('이야기 시작 화면 닫기'))
+    expect(input).toHaveFocus()
+    input.blur()
+    fireEvent.click(screen.getByLabelText('BBS 터미널 화면'))
+    expect(input).toHaveFocus()
+    inputValue(input, 'a', false)
+    expect(sendTerminalInputMock.mock.calls).toEqual([['a']])
+    input.blur()
+    fireEvent.click(screen.getByRole('button', { name: '키보드 열기' }))
+    expect(input).toHaveFocus()
+  })
+
+  test('provides a touch menu and returns to live input from history', () => {
+    render(<App />)
+    fireEvent.click(screen.getByRole('button', { name: '차림표 열기' }))
+    expect(screen.getByRole('menu', { name: '특수기능' })).toBeVisible()
+    fireEvent.click(screen.getByText('챙긴글보기'))
+    const input = screen.getByLabelText('터미널 입력')
+    expect(input).toHaveAttribute('readonly')
+    fireEvent.click(screen.getByLabelText('BBS 터미널 화면'))
+    expect(input).not.toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: '현재 화면' }))
+    expect(input).not.toHaveAttribute('readonly')
+    fireEvent.click(screen.getByLabelText('BBS 터미널 화면'))
+    expect(input).toHaveFocus()
+    expect(sendTerminalInputMock).not.toHaveBeenCalled()
+  })
+
+  test('never opens the keyboard from a swipe or interrupted touch', () => {
+    render(<App />)
+    const input = screen.getByLabelText('터미널 입력')
+    const surface = screen.getByLabelText('BBS 터미널 화면')
+    surface.setPointerCapture = vi.fn()
+    const touch = (type: string, clientY: number) => {
+      const event = new MouseEvent(type, { bubbles: true, clientY })
+      Object.assign(event, {
+        isPrimary: true,
+        pointerType: 'touch',
+        pointerId: 1
+      })
+      fireEvent(surface, event)
+    }
+    touch('pointerdown', 50)
+    touch('pointermove', 80)
+    touch('pointerup', 80)
+    fireEvent.click(surface)
+    expect(input).not.toHaveFocus()
+    touch('pointerdown', 50)
+    touch('pointercancel', 50)
+    fireEvent.click(surface)
+    expect(input).not.toHaveFocus()
+    touch('pointerdown', 50)
+    touch('pointerup', 50)
+    fireEvent.click(surface)
+    expect(input).toHaveFocus()
+    expect(sendTerminalInputMock).not.toHaveBeenCalled()
+  })
+
+  test('handles Enter and empty-field Backspace from a soft keyboard without keydown', () => {
+    render(<App />)
+    const input = screen.getByLabelText('터미널 입력')
+    fireEvent.click(screen.getByLabelText('이야기 시작 화면 닫기'))
+    const edit = (inputType: string, isComposing = false) =>
+      fireEvent(
+        input,
+        new InputEvent('beforeinput', {
+          bubbles: true,
+          cancelable: true,
+          inputType,
+          isComposing
+        })
+      )
+    expect(edit('deleteContentBackward', true)).toBe(true)
+    inputValue(input, '한', false)
+    expect(edit('deleteContentBackward')).toBe(true)
+    expect(edit('insertLineBreak')).toBe(false)
+    expect(input).toHaveValue('')
+    expect(edit('deleteContentBackward')).toBe(false)
+    expect(sendTerminalInputMock.mock.calls).toEqual([['한'], ['\r'], ['\b']])
+  })
 })

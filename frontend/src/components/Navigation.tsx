@@ -8,6 +8,8 @@ import type { ThemeName } from '../themes'
 
 export type Zoom = 'fit' | '1' | '2'
 interface Props {
+  mobile: boolean
+  onMenuOpen: () => void
   display: ThemeName
   zoom: Zoom
   crt: boolean
@@ -210,6 +212,7 @@ export default function Navigation(props: Props) {
     }
   ]
   const open = (index: number) => {
+    if (column < 0 && props.mobile) props.onMenuOpen()
     previous.current = index
     setColumn(index)
     setRow(positions.current[index])
@@ -294,84 +297,149 @@ export default function Navigation(props: Props) {
       ref={bar}
       aria-label="차림표"
     >
-      {groups.map((group, index) => (
-        <div
-          key={group.label}
-          className="menu-group"
-          onPointerMove={(event) => {
-            if (
-              event.pointerType === 'mouse' &&
-              column >= 0 &&
-              column !== index
-            )
-              open(index)
+      {props.mobile && (
+        <div className="mobile-heading">
+          <button
+            className="brand"
+            aria-label="도스박물관"
+            onClick={() => (column === 0 ? close() : open(0))}
+          >
+            <img width="32" height="32" src="/logo.png" alt="" />
+            <span>
+              이야기 <b>5.3</b>
+            </span>
+          </button>
+          <button
+            className="scale"
+            aria-label="배율 변경"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              setColumn(-1)
+              props.onZoom(props.zoom === '2' ? '1' : '2')
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10" cy="10" r="7" />
+              <path d="m15 15 6 6M6 10h8" />
+              {props.zoom !== '2' && <path d="M10 6v8" />}
+            </svg>
+            {props.zoom === 'fit' ? '맞춤' : props.zoom + '배'}
+          </button>
+          <button
+            aria-label={column < 0 ? '차림표 열기' : '차림표 닫기'}
+            aria-expanded={column >= 0}
+            onClick={() => (column >= 0 ? close() : open(previous.current))}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d={
+                  column < 0
+                    ? 'M2 5h20M2 12h20M2 19h20'
+                    : 'M4 4l16 16M20 4 4 20'
+                }
+              />
+            </svg>
+          </button>
+        </div>
+      )}
+      <div className="menu-panel">
+        {(!props.mobile || column >= 0) &&
+          groups.map((group, index) => (
+            <div
+              key={group.label}
+              className="menu-group"
+              onPointerMove={(event) => {
+                if (
+                  event.pointerType === 'mouse' &&
+                  column >= 0 &&
+                  column !== index
+                )
+                  open(index)
+              }}
+            >
+              <button
+                aria-label={
+                  props.mobile && index === 0
+                    ? '정보'
+                    : (group.aria ?? group.label)
+                }
+                aria-haspopup="menu"
+                aria-expanded={column === index}
+                className="menu-name"
+                title={group.aria ?? group.label}
+                onClick={() => (column === index ? close() : open(index))}
+              >
+                {props.mobile ? (
+                  index === 0 ? (
+                    '정보'
+                  ) : (
+                    group.label
+                  )
+                ) : index === 0 ? (
+                  <img src="/logo.png" alt="도스박물관" />
+                ) : group.label.length === 2 ? (
+                  <>
+                    <span>{group.label[0]}</span>
+                    <span>{group.label[1]}</span>
+                  </>
+                ) : (
+                  group.label
+                )}
+              </button>
+              {column === index && (
+                <div
+                  role="menu"
+                  aria-label={group.label}
+                  className="iyagi-list"
+                >
+                  {group.items.map((item, i) => (
+                    <div
+                      key={item.name}
+                      className={item.divide ? 'menu-divide' : ''}
+                    >
+                      <button
+                        role={
+                          item.checked === undefined
+                            ? 'menuitem'
+                            : 'menuitemcheckbox'
+                        }
+                        aria-checked={item.checked}
+                        className={i === row ? 'chosen' : ''}
+                        tabIndex={i === row ? 0 : -1}
+                        onPointerMove={(event) => {
+                          if (event.pointerType === 'mouse' && row !== i)
+                            setRow(i)
+                        }}
+                        onClick={() => choose(item)}
+                      >
+                        <span>{item.name}</span>
+                        {(item.key || item.hint) && (
+                          <kbd>
+                            {item.hint ??
+                              item.key
+                                ?.replace('Alt+', '@')
+                                .replace('Ctrl+', '^')}
+                          </kbd>
+                        )}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        <button
+          className="nameplate"
+          aria-label="사용설명서"
+          title="사용설명서 (F1)"
+          onClick={() => {
+            close()
+            props.onHelp()
           }}
         >
-          <button
-            aria-label={group.aria ?? group.label}
-            aria-haspopup="menu"
-            aria-expanded={column === index}
-            className="menu-name"
-            title={group.aria ?? group.label}
-            onClick={() => (column === index ? close() : open(index))}
-          >
-            {index === 0 ? (
-              <img src="/logo.png" alt="도스박물관" />
-            ) : group.label.length === 2 ? (
-              <>
-                <span>{group.label[0]}</span>
-                <span>{group.label[1]}</span>
-              </>
-            ) : (
-              group.label
-            )}
-          </button>
-          {column === index && (
-            <div role="menu" aria-label={group.label} className="iyagi-list">
-              {group.items.map((item, i) => (
-                <div
-                  key={item.name}
-                  className={item.divide ? 'menu-divide' : ''}
-                >
-                  <button
-                    role={
-                      item.checked === undefined
-                        ? 'menuitem'
-                        : 'menuitemcheckbox'
-                    }
-                    aria-checked={item.checked}
-                    className={i === row ? 'chosen' : ''}
-                    tabIndex={i === row ? 0 : -1}
-                    onPointerMove={(event) => {
-                      if (event.pointerType === 'mouse' && row !== i) setRow(i)
-                    }}
-                    onClick={() => choose(item)}
-                  >
-                    <span>{item.name}</span>
-                    {(item.key || item.hint) && (
-                      <kbd>
-                        {item.hint ??
-                          item.key?.replace('Alt+', '@').replace('Ctrl+', '^')}
-                      </kbd>
-                    )}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      ))}
-      <button
-        className="nameplate"
-        aria-label="사용설명서"
-        title="사용설명서 (F1)"
-        onClick={() => {
-          close()
-          props.onHelp()
-        }}
-      >
-        (C) 큰 사 람
-      </button>
+          {props.mobile ? '도움말' : '(C) 큰 사 람'}
+        </button>
+      </div>
     </nav>
   )
 }

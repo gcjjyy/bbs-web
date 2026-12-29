@@ -1,5 +1,10 @@
 import { vi } from 'vitest'
-import { getBackspaceInputSequence, redrawTerminal, write } from './emulation'
+import {
+  getBackspaceInputSequence,
+  moveCommandInputPosition,
+  redrawTerminal,
+  write
+} from './emulation'
 import { resetTerminalState, terminalState } from './state'
 import { getVisibleText, getVisibleRow, getScrollbackLength } from './screen'
 
@@ -454,4 +459,41 @@ test('scroll copies physical rows into logical coordinates on a scaled display',
     640,
     448
   )
+})
+
+test('keeps the typing cursor in sight at mobile zoom without undoing manual pans', () => {
+  const shell = document.createElement('main')
+  shell.dataset.mobile = 'true'
+  const viewport = document.createElement('div')
+  viewport.className = 'viewport'
+  const canvas = document.createElement('canvas')
+  const field = document.createElement('textarea')
+  viewport.append(canvas)
+  shell.append(viewport, field)
+  document.body.append(shell)
+  try {
+    Object.defineProperties(viewport, {
+      clientWidth: { value: 320 },
+      clientHeight: { value: 240 }
+    })
+    canvas.getBoundingClientRect = () =>
+      new DOMRect(-viewport.scrollLeft, -viewport.scrollTop, 640, 464)
+    const move = (follow?: boolean) =>
+      moveCommandInputPosition({ current: canvas }, { current: field }, follow)
+    terminalState.cursor = { x: 78, y: 28 }
+    move()
+    expect(viewport.scrollTop).toBe(0)
+    field.focus()
+    move()
+    expect(viewport.scrollLeft).toBeGreaterThanOrEqual(312)
+    expect(viewport.scrollTop).toBeGreaterThanOrEqual(224)
+    viewport.scrollTop = 0
+    move(false)
+    expect(viewport.scrollTop).toBe(0)
+    terminalState.cursor = { x: 0, y: 0 }
+    move()
+    expect(viewport.scrollLeft).toBe(0)
+  } finally {
+    shell.remove()
+  }
 })
