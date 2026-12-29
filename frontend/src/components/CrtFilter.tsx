@@ -36,7 +36,11 @@ export default function CrtFilter() {
         height="100%"
         colorInterpolationFilters="sRGB"
       >
-        <feImage href={map} preserveAspectRatio="none" result="curve" />
+        <feImage
+          href={map || undefined}
+          preserveAspectRatio="none"
+          result="curve"
+        />
         <feDisplacementMap
           in="SourceGraphic"
           in2="curve"

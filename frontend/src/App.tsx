@@ -642,8 +642,7 @@ function App() {
           {intro && !modalOpen && (
             <Startup
               key={intro}
-              address={address}
-              online={online}
+              crt={crt}
               about={intro === 'about'}
               onClose={(manual) => {
                 setIntro(null)

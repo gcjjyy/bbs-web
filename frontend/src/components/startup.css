@@ -20,24 +20,14 @@ button.iyagi-startup {
 .iyagi-boot {
   position: absolute;
   inset: 0;
-  color: #fff;
+  overflow: hidden;
   background: #00a;
-  font-size: 2.5cqw;
 }
 .iyagi-office {
   display: block;
   width: 100%;
   background: url('/iyagi-office.svg') top / contain no-repeat;
   image-rendering: pixelated;
-}
-.iyagi-dial {
-  display: block;
-  padding-top: 0.25em;
-}
-.iyagi-dial > span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 /* Keep the 16-pixel font grid aligned with the original 640 × 464 surface. */
 .iyagi-title-card,

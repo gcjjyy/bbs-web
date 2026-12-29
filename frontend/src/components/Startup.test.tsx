@@ -4,8 +4,7 @@ import Startup from './Startup'
 
 const props = {
   about: false,
-  online: true,
-  address: 'bbs.test:23',
+  crt: false,
   onClose: vi.fn()
 }
 const advance = (ms: number) =>
@@ -41,27 +40,36 @@ test('loads the text logo before the two monitors cycle through VGA colors', () 
   expect(screen.queryByText('셈틀통신 이야기 5,3')).toBeNull()
 })
 
-test('a late connection does not restart the sequence or cut off the first orbit', () => {
-  const { rerender } = render(<Startup {...props} online={false} />)
+test('opens the card after the monitor sequence without typing a modem command', () => {
+  render(<Startup {...props} />)
   advance(2500)
-  expect(screen.getByText(/^ATD/)).toHaveTextContent(/^ATD$/)
-  rerender(<Startup {...props} />)
-  advance(1870)
-  expect(screen.getByText('CONNECT')).toBeInTheDocument()
-  advance(80)
+  expect(screen.queryByText(/^ATD/)).toBeNull()
   expect(screen.getByText('셈틀통신 이야기 5,3')).toBeInTheDocument()
-  expect(screen.queryByText('CONNECT')).toBeNull()
   advance(1925)
   expect(props.onClose).not.toHaveBeenCalled()
-  advance(500)
+  advance(250)
   expect(props.onClose).toHaveBeenCalledOnce()
+})
+
+test('one CRT layer covers the DOS logo, monitors and rotating title', () => {
+  const { rerender } = render(<Startup {...props} crt />)
+  const layer = screen.getByText(/Kheun Sa Ram/).closest('.crt')
+  expect(layer).toBeInTheDocument()
+  advance(1500)
+  expect(screen.getByText('이야기 5,3').closest('.crt')).toBe(layer)
+  advance(1000)
+  const title = screen.getByText('셈틀통신 이야기 5,3')
+  expect(title.closest('.crt')).toBe(layer)
+  rerender(<Startup {...props} />)
+  expect(title.closest('.crt')).toBeNull()
+  expect(title).toBeInTheDocument()
 })
 
 test.each([false, true])(
   'the phone circles a stationary face in five steps (about=%s)',
   (about) => {
     const { container } = render(<Startup {...props} about={about} />)
-    if (!about) advance(4400)
+    if (!about) advance(2365)
     const icon = (name: string) =>
       container.querySelector('[data-icon="' + name + '"]')
     const face = icon('caller')?.getAttribute('transform')

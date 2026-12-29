@@ -4,8 +4,7 @@ import StartupIcons from './StartupIcons'
 import './startup.css'
 
 interface StartupProps {
-  address: string
-  online: boolean
+  crt: boolean
   about: boolean
   onClose: (manual: boolean) => void
 }
@@ -15,9 +14,7 @@ const TICK_MS = 55
 const OFFICE = 10
 const DESKTOP = 12
 const LAPTOP = 26
-const DIAL = 43
-const RESPONSE = 73
-const TITLE = 80
+const TITLE = 43
 const ICON_STEP = 7
 const END = TITLE + 6 * ICON_STEP
 
@@ -224,13 +221,9 @@ function TitleCard({ about, step }: { about: boolean; step: number }) {
   )
 }
 
-export default function Startup({
-  address,
-  online,
-  about,
-  onClose
-}: StartupProps) {
+export default function Startup({ crt, about, onClose }: StartupProps) {
   const tick = useStartupTick(about, onClose)
+  const step = Math.floor((tick - TITLE) / ICON_STEP)
   return (
     <button
       type="button"
@@ -238,30 +231,14 @@ export default function Startup({
       aria-label={about ? '이야기 소개 닫기' : '이야기 시작 화면 닫기'}
       onClick={() => onClose(true)}
     >
-      {!about && (
-        <span className="iyagi-boot">
+      {about ? (
+        <TitleCard about step={step} />
+      ) : (
+        <span className={crt ? 'iyagi-boot crt' : 'iyagi-boot'}>
           {tick < OFFICE && <TextMode />}
           {tick >= OFFICE && <Monitors tick={tick} />}
-          {tick >= DIAL && tick < TITLE && (
-            <span className="iyagi-dial">
-              <span>{('ATDT' + address).slice(0, tick - DIAL + 1)}</span>
-              {tick >= RESPONSE && (
-                <span>
-                  {(online ? 'CONNECT' : '전화 거는 중...').slice(
-                    0,
-                    tick - RESPONSE + 1
-                  )}
-                </span>
-              )}
-            </span>
-          )}
+          {tick >= TITLE && <TitleCard about={false} step={step} />}
         </span>
-      )}
-      {tick >= TITLE && (
-        <TitleCard
-          about={about}
-          step={Math.floor((tick - TITLE) / ICON_STEP)}
-        />
       )}
     </button>
   )

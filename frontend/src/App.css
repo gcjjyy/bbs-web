@@ -389,7 +389,8 @@ main:not([data-zoom='fit']) .viewport {
   border-radius: 7px;
   filter: url(#crt-curve);
 }
-.crt .terminal-canvas {
+.crt .terminal-canvas,
+.iyagi-boot.crt > svg {
   filter: brightness(1.1) saturate(1.08);
 }
 .crt::after {
