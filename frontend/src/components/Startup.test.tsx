@@ -45,6 +45,7 @@ test('opens the card after the monitor sequence without typing a modem command',
   advance(2500)
   expect(screen.queryByText(/^ATD/)).toBeNull()
   expect(screen.getByText('셈틀통신 이야기 5,3')).toBeInTheDocument()
+  expect(screen.getByText('(C)도스박물관')).toBeInTheDocument()
   advance(1925)
   expect(props.onClose).not.toHaveBeenCalled()
   advance(250)

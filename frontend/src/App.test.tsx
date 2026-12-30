@@ -334,6 +334,20 @@ const renderWithStartupStyles = () =>
     </>
   )
 
+test('the desktop menu stays visible after startup and closing a submenu', () => {
+  const { container } = renderWithStartupStyles()
+  fireEvent.click(screen.getByLabelText('이야기 시작 화면 닫기'))
+  const bar = screen.getByRole('navigation', { name: '차림표' })
+  expect(bar).toBeVisible()
+  expect(container.querySelector('main')).not.toHaveAttribute('data-auto-hide')
+  fireEvent.click(screen.getByRole('button', { name: '자동' }))
+  expect(screen.getByRole('menu')).toBeVisible()
+  expect(screen.queryByText('차림표 자동 숨김')).toBeNull()
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(bar).toBeVisible()
+})
+
 test('F10 opens the menu during startup without sending keys to the BBS', async () => {
   const { container } = renderWithStartupStyles()
   const input = screen.getByLabelText('터미널 입력')
@@ -351,6 +365,9 @@ test('F10 opens the menu during startup without sending keys to the BBS', async 
   ).toBeNull()
   for (const layer of layers) expect(layer).toBeVisible()
   expect(screen.getByRole('button', { name: '도스박물관' })).toBeVisible()
+  expect(screen.getByRole('button', { name: '사용설명서' })).toHaveTextContent(
+    '(C)도스박물관'
+  )
   expect(screen.getByRole('menu', { name: '특수기능' })).toBeVisible()
   expect(screen.getByText('전화 걸기').closest('button')).toHaveFocus()
   const press = (key: string) =>

@@ -99,9 +99,6 @@ function App() {
     cookies.get('font') === SECONDARY_FONT ? SECONDARY_FONT : DEFAULT_FONT
   )
   const [hangul, setHangul] = useState(false)
-  const [autoHide, setAutoHide] = useState(
-    () => cookies.get('autoHide') !== 'off'
-  )
   const [keyMedia] = useState(() =>
     window.matchMedia?.('(pointer: coarse), (max-width: 600px)')
   )
@@ -601,7 +598,6 @@ function App() {
     <main
       style={{ '--raster-height': CANVAS_HEIGHT } as React.CSSProperties}
       data-zoom={zoom}
-      data-auto-hide={autoHide}
       data-keys={keys}
       data-mobile={mobile}
     >
@@ -619,14 +615,9 @@ function App() {
             onMenuOpen={() => setIntro(null)}
             focus={focus}
             keys={keys}
-            autoHide={autoHide}
             font={font}
             online={online}
             onKeys={() => setKeys(!keys)}
-            onAutoHide={() => {
-              cookies.set('autoHide', autoHide ? 'off' : 'on', { expires: 365 })
-              setAutoHide(!autoHide)
-            }}
             onFont={setFont}
             onHelp={(page = 1, topic) => setHelp({ page, topic })}
             onTransferStatus={() =>

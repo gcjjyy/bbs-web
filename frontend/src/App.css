@@ -37,23 +37,21 @@ body {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* VGA gives the last 16 scanlines to the status strip. The menu floats
-   over the first row, unless pinned or needed for touch controls. */
+/* Reserve space above and below the terminal for the menu and status bar. */
 main {
   --keys-height: 0px;
   --side-keys: 0px;
   --unit: min(
     calc(100vw / 640),
     calc(
-      (var(--visible-height) - var(--keys-height)) / (var(--raster-height) + 16)
+      (var(--visible-height) - var(--keys-height)) / (var(--raster-height) + 36)
     )
   );
   --edge: max(1px, round(nearest, var(--unit), 1px));
   --menu-height: calc(20 * var(--unit));
   --status-height: calc(16 * var(--unit));
-  --menu-space: var(--menu-height);
   --room: calc(
-    var(--visible-height) - var(--menu-space) - var(--status-height) -
+    var(--visible-height) - var(--menu-height) - var(--status-height) -
       var(--keys-height)
   );
   --fit-width: min(
@@ -65,21 +63,6 @@ main {
 }
 main[data-keys='true'] {
   --keys-height: 44px;
-}
-@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
-  main[data-auto-hide='true'] {
-    --menu-space: 0px;
-  }
-  main[data-auto-hide='true'] .iyagi-menu {
-    position: absolute;
-    inset: 0 auto auto 0;
-    height: var(--menu-height);
-  }
-  main[data-auto-hide='true']
-    .iyagi-menu:not(:hover, :focus-within, .menu-open) {
-    clip-path: inset(0 0 calc(100% - 4px));
-    opacity: 0;
-  }
 }
 /* Whole cells let the font rasterizer place every stroke consistently. */
 @media (min-width: 640px) and (min-height: 620px) {
@@ -101,14 +84,6 @@ main[data-zoom='2'] {
   position: relative;
   container-type: inline-size;
   background: var(--navy);
-}
-@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
-  main[data-auto-hide='true'][data-zoom='fit'] .communication-screen {
-    --menu-height: 3.125cqw;
-  }
-  main[data-auto-hide='true'][data-zoom='fit'] .connection-bar {
-    --status-height: 2.5cqw;
-  }
 }
 .communication-screen {
   position: relative;
@@ -138,9 +113,7 @@ main[data-zoom='2'] {
   width: 98.75%;
   height: var(--menu-height);
   grid-template-columns: 32fr 72fr 96fr repeat(4, 72fr) 128fr 16fr;
-  box-shadow:
-    0.5em 0.0625em #000,
-    0.5em 0.125em var(--shadow);
+  box-shadow: 0.5em 0 #000;
 }
 .menu-panel {
   display: contents;

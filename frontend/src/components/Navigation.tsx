@@ -16,7 +16,6 @@ interface Props {
   fullscreen: boolean
   selected: boolean
   font: string
-  autoHide: boolean
   keys: boolean
   online: boolean
   onDisplaySelect: (name: ThemeName) => void
@@ -26,7 +25,6 @@ interface Props {
   onCopyToClipboard: () => void
   onHostChange: () => void
   onFont: (font: string) => void
-  onAutoHide: () => void
   onKeys: () => void
   onHelp: (page?: 1 | 2, topic?: number) => void
   onTransferStatus: () => void
@@ -201,11 +199,6 @@ export default function Navigation(props: Props) {
           name: '이야기 단축키',
           checked: props.shortcuts,
           run: props.onShortcuts
-        },
-        {
-          name: '차림표 자동 숨김',
-          checked: props.autoHide,
-          run: props.onAutoHide
         },
         { name: '특수 글쇠 표시', checked: props.keys, run: props.onKeys }
       ]
@@ -437,7 +430,7 @@ export default function Navigation(props: Props) {
             props.onHelp()
           }}
         >
-          {props.mobile ? '도움말' : '(C) 큰 사 람'}
+          {props.mobile ? '도움말' : '(C)도스박물관'}
         </button>
       </div>
     </nav>
