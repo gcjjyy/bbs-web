@@ -326,6 +326,34 @@ test('the host dialog restores focus after the modal finishes closing', async ()
   )
 })
 
+const mockConnection = () => {
+  vi.mocked(setupNetwork).mockImplementationOnce(
+    (_canvas, _box, _input, focus, _target, handlers) => {
+      handlers?.onState?.({
+        phase: 'online',
+        target: { addr: 'bbs.test', port: 23 },
+        since: Date.now()
+      })
+      focus()
+    }
+  )
+}
+
+test('restores terminal focus when startup finishes automatically', () => {
+  vi.useFakeTimers()
+  try {
+    mockConnection()
+    render(<App />)
+    const input = screen.getByLabelText('터미널 입력')
+    input.blur()
+    act(() => vi.advanceTimersByTime(5000))
+    expect(screen.queryByLabelText('이야기 시작 화면 닫기')).toBeNull()
+    expect(input).toHaveFocus()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 const renderWithStartupStyles = () =>
   render(
     <>
@@ -525,16 +553,7 @@ describe('touch input', () => {
       addEventListener: vi.fn(),
       removeEventListener: vi.fn()
     }))
-    vi.mocked(setupNetwork).mockImplementationOnce(
-      (_canvas, _box, _input, focus, _target, handlers) => {
-        handlers?.onState?.({
-          phase: 'online',
-          target: { addr: 'bbs.test', port: 23 },
-          since: Date.now()
-        })
-        focus()
-      }
-    )
+    mockConnection()
   })
 
   afterEach(() => vi.unstubAllGlobals())

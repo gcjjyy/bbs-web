@@ -715,7 +715,7 @@ function App() {
                 onClose={(manual) => {
                   if (manual && intro === 'boot') return openKeyboard()
                   setIntro(null)
-                  if (manual) focus()
+                  if (manual || online) focus()
                 }}
               />
             )}
