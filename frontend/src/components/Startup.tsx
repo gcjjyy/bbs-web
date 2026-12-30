@@ -204,7 +204,7 @@ function TitleCard({ about, step }: { about: boolean; step: number }) {
             셈틀통신 이야기 5,3
           </text>
           <text x="108" y="82" fill="#fff">
-            (C)도스박물관
+            (저)도스박물관
           </text>
           <text x="160" y="120" fill="#fff">
             “젊음과 패기가 하나로”
